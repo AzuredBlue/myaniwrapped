@@ -128,10 +128,12 @@ function start(error = "", hue = 52, others: Recap["years"] = []) {
   history.replaceState(null, "", location.pathname)
   const { body } = screen(hue, "start")
   const input = el("input")
+  input.type = "search"
   input.value = name
   input.required = true
   input.maxLength = 20
   // Not a login, so password managers have nothing to do here.
+  // Bitwarden skips search inputs outright; autocomplete=off and data-bwignore are not enough.
   input.autocomplete = "off"
   for (const key of ["1p-ignore", "bwignore", "lpignore"]) input.setAttribute("data-" + key, "true")
   input.setAttribute("data-form-type", "other")
