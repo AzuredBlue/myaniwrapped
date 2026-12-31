@@ -332,7 +332,7 @@ test.each([[150,true],[80,false]])("a reread of %i entries says at least only wh
 
 test("the gap in one reread is not closed by the log of another title", async () => {
   const [a,b] = [1,2].map(id=>({...book,startedAt:{year:2020},completedAt:{year:2020},status:"REPEATING",progress:45,media:{...book.media,id,chapters:null}}))
-  const log = Array.from({length:150},(_,i)=>({media:{id:1},status:"reread chapter",progress:String(i+1),createdAt:Date.UTC(2025,0,1)/1000+i*3600}))
+  const log = Array.from({length:150},(_,i)=>({media:{id:1},status:"reread chapter",progress:String(i+1),createdAt:new Date(2025,0,1).getTime()/1000+i*3600}))
   log.push({media:{id:2},status:"reread chapter",progress:"1",createdAt:Date.UTC(2025,5,1)/1000})
   vi.stubGlobal("fetch",async (_url:string,{body}:{body:string})=>{
     const {variables:v,query} = JSON.parse(body)

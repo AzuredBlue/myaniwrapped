@@ -47,7 +47,9 @@ export function notesView(notes: Note[]) {
     h.style.setProperty("--i", String(i++))
     return [box("group " + side, h, ...group.map((n) => noteRow(n, i++)))]
   })
-  return [box("said", ...groups)]
+  const said = box("said", ...groups)
+  said.tabIndex = -1 // Firefox adds a stop for anything that scrolls, but the arrow keys already move it
+  return [said]
 }
 function fightRow(a: Anime, side: "above" | "below", answers: Answers, voted: () => void, asked: boolean) {
   const you = a.score!,
