@@ -35,7 +35,7 @@ export interface VoicePick { id: number; name: string; image: string; shows: num
 
 export type Card =
   | { id: "opening"; name: string; year: number; covers: Anime[]; undated: number; mixed?: boolean; bare?: boolean /* AniList could not be reached, so some covers and details are missing */ }
-  | { id: "damage"; kind: Kind; undated?: number; partial?: boolean /* say "at least" */; volumes?: number; total: number; outcomes: Record<Outcome, number>; formats: { key: FormatKey; count: number }[]; episodes: number; hours: number }
+  | { id: "damage"; kind: Kind; undated?: number; partial?: boolean /* say "at least" */; volumes?: number; total: number; outcomes: Record<Outcome, number>; stopped?: boolean /* say "stopped" for paused: AniDB does not tell it from dropped */; formats: { key: FormatKey; count: number }[]; episodes: number; hours: number }
   | { id: "seasons"; kind: Kind; best: Season | null; seasons: Record<Season, Anime[]>; bestMonth: { month: number; count: number } | null }
   | { id: "type"; kind: Kind; total: number; genres: { name: string; count: number }[]; tropes: { name: string; count: number }[] }
   | { id: "studios"; top: StudioPick[] /* most watched first, up to 3 */; best: string | null /* name of the highest scored */ }

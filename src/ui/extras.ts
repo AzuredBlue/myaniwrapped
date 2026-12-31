@@ -70,7 +70,7 @@ function damage(c: Extract<Mine, { id: "damage" }>, body: HTMLElement, kind: str
   for (const key of ["finished", "watching", "paused", "dropped"] as const) {
     const n = c.outcomes[key]
     if (!n) continue
-    const mark = sticker(looks[key], key, vars(el("b", "", number(n)), { len: Math.max(2, number(n).length * 0.82).toFixed(2) }), key === "watching" ? "still going" : key)
+    const mark = sticker(looks[key], key, vars(el("b", "", number(n)), { len: Math.max(2, number(n).length * 0.82).toFixed(2) }), key === "watching" ? "still going" : key === "paused" && c.stopped ? "stopped" : key)
     outs.append(pop(vars(mark, { s: Math.max(0.84, Math.sqrt(n / most)).toFixed(2) }), i++))
   }
   const facts = box("facts")

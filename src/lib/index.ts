@@ -271,6 +271,7 @@ export async function loadExport(list: SavedList, year: number, options: LoadOpt
     const [shows, manga] = await Promise.all([lookUp(list.anime,"ANIME",year,options,mapping), lookUp(list.manga,"MANGA",year,options)])
     signal?.throwIfAborted()
     const { recap, visible } = buildStory(list.name, year, shows.entries, shows.log, { ...settings, manga: manga.entries })
+    if (complete) recap.cards = recap.cards.map(c => c.id === "damage" ? { ...c, stopped:true } : c)
     if (shows.bare || manga.bare) recap.cards = recap.cards.map(c => c.id === "opening" ? { ...c, bare:true } : c)
     // Leaves room for the voices, which come later.
     if (complete) recap.cards = limitCards(recap.cards,18)

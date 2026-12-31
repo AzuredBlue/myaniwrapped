@@ -275,4 +275,7 @@ test("an unfinished AniDB title counts as paused after three months without an e
   const list = await read(anidb(series(1,12,["01.08.2026 20:00"]) + series(2,12,["01.10.2026 20:00"]) + series(3,1,["01.02.2026 20:00"]) + series(4,12,[""]))
     .replace("</UserName>","</UserName><ExportDate>01.12.2026 10:00</ExportDate>"))
   expect(list.anime.map(a => a.status)).toEqual(["PAUSED","CURRENT","COMPLETED","CURRENT"])
+  vi.stubGlobal("fetch",async () => { throw new TypeError("offline") })
+  // It may just as well have been dropped, so the card does not say paused.
+  expect((await loadExport(list,2026)).cards.find(c => c.id === "damage")).toMatchObject({stopped:true,outcomes:{paused:1}})
 })
