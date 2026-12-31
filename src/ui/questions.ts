@@ -2,19 +2,26 @@ import type { Card } from "../lib/types"
 import { box, button, cover, el, heading, p } from "./dom"
 import { shape } from "./theme"
 
+const verdict = (guess: number, real: number) =>
+  guess === real ? "Exactly right." : "You guessed " + guess + ". Everyone said " + real + "."
+
 export class Answers {
   results = new Map<string, string>()
-  winner?: number
+  winner?: string
   stance?: boolean
-  ordered<T>(items: T[]) {
-    const copy = items.slice()
-    if (this.winner && this.winner < copy.length) copy.unshift(...copy.splice(this.winner, 1))
-    return copy
+  ordered<T extends { cover: string }>(items: T[]) {
+    const first = items.filter((a) => a.cover === this.winner)
+    return [...first, ...items.filter((a) => !first.includes(a))]
   }
   apply(c: Card): Card {
     if (c.id === "shelf") return { ...c, top: this.ordered(c.top) }
     if (c.id === "share") return { ...c, summary: { ...c.summary, top: this.ordered(c.summary.top) } }
     return c
+  }
+  /** Asks again if the numbers behind an answer were corrected. */
+  forget(id: Card["id"]) {
+    this.results.delete(id)
+    if (id === "shelf") this.winner = undefined
   }
   ask(body: HTMLElement, c: Card, done: () => void) {
     if (this.results.has(c.id)) return false
@@ -30,7 +37,7 @@ export class Answers {
       }
       const best = c.genres[0].name
       body.append(
-        heading("Guess your top genre"),
+        heading("Guess your top " + (c.kind === "manga" ? "manga " : "") + "genre"),
         box(
           "rows",
           ...options.map(({ name }) =>
@@ -68,15 +75,15 @@ export class Answers {
           p("You gave it " + a.score + "."),
         ),
         box("guess", guess, slider),
-        button("Show me", () => finish("You guessed " + slider.value + ". It’s " + a.meanScore + ".")),
+        button("Show me", () => finish(verdict(Number(slider.value), a.meanScore!))),
       )
     } else if (c.id === "shelf" && c.top[0].score === c.top[1].score) {
       const tied = c.top.filter((a) => a.score === c.top[0].score)
-      const choices = tied.map((a, i) => {
+      const choices = tied.map((a) => {
         const b = cover(a)
         b.onclick = () => {
-          this.winner = i
-          finish(a.title + " is your number one.")
+          this.winner = a.cover
+          finish("")
         }
         return b
       })

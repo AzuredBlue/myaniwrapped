@@ -445,10 +445,10 @@ form .btn,
   --poster: min(18cqw, 8dvh);
 }
 .season {
-  position: relative;
-  --default: min(15cqw, 6.6dvh);
-  height: calc(var(--poster, var(--default)) * 1.5);
-  margin-top: 5px;
+  display: flex;
+  gap: 6px;
+  min-height: calc(var(--poster) * 1.5);
+  margin-top: 6px;
 }
 .season .title {
   visibility: hidden;
@@ -456,10 +456,18 @@ form .btn,
 .cv img {
   color: transparent;
 }
-.season .cv {
+.season .cv,
+.season .rest {
   width: var(--poster);
-  position: absolute;
+  aspect-ratio: 2/3;
   border-radius: 9px;
+}
+.season .rest {
+  display: grid;
+  place-items: center;
+  background: var(--sc);
+  color: var(--on);
+  font-weight: 800;
 }
 .genre {
   position: relative;
@@ -668,6 +676,9 @@ form .btn,
 }
 .runners .cv {
   width: min(74%, 15dvh);
+}
+.runners .title {
+  text-align: center;
 }
 .runners .caption {
   font-size: 15px;
@@ -914,9 +925,7 @@ canvas {
   }
   .cour,
   .cour.best {
-    --poster: min(9vw, 13dvh);
-    padding: 16px 6px;
-    min-height: 48dvh;
+    padding: 18px 12px;
     display: flex;
     align-items: center;
     flex-direction: column;
@@ -925,7 +934,7 @@ canvas {
     font-size: 16px;
   }
   .cour.best {
-    min-height: 56dvh;
+    padding-block: 34px;
   }
   .cour b {
     display: block;
@@ -933,13 +942,13 @@ canvas {
   }
   .season {
     width: 100%;
-    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-content: start;
   }
-  .season .cv {
-    width: min(100%, var(--poster));
-    left: 50% !important;
-    transform: translateX(-50%);
-    top: calc((100% - var(--poster) * 1.5) * var(--position));
+  .season .cv,
+  .season .rest {
+    width: 100%;
   }
   .type .rows {
     height: 60dvh;
@@ -1088,7 +1097,7 @@ canvas {
     grid-row: 2;
     align-self: end;
     justify-self: center;
-    width: min(78%, 27dvh);
+    width: min(62%, 21dvh);
   }
   .runners .caption {
     grid-row: 3;
@@ -1147,6 +1156,23 @@ canvas {
 }
 .mini .cv {
   width: min(31%, 16dvh);
+}
+.faves .mini {
+  align-items: flex-start;
+}
+.loved {
+  width: min(31%, 17dvh);
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 14px;
+}
+.faves .loved .cv {
+  width: 100%;
+}
+.loved .named {
+  justify-content: center;
 }
 .studio,
 .actor,
@@ -1251,14 +1277,14 @@ canvas {
   font-weight: 500;
   margin-top: 3px;
 }
-.people .portrait {
+.people > div > .portrait {
   margin-bottom: 10px;
 }
-.next .rows {
+:is(.next, .dropped) .rows {
   justify-content: center;
 }
-.next .dr:only-child {
-  flex: none;
+:is(.next, .dropped) .dr {
+  max-height: 200px;
 }
 .actor > .portrait {
   width: 40%;
@@ -1282,12 +1308,12 @@ canvas {
 }
 .pageCount {
   width: 42%;
-  min-height: 60cqw;
+  min-height: 76cqw;
   border-radius: 14px 36px 36px 14px;
   justify-content: center;
 }
 .pageCount strong {
-  font-size: 16cqw;
+  font-size: 20cqw;
   line-height: 1;
 }
 .bestBook {
@@ -1720,5 +1746,177 @@ button.cv:focus-visible {
   }
   :is(.digging, .gem, .shelf) .featured .cv {
     width: 34dvh;
+  }
+}
+
+.named {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.label {
+  padding: 1px 9px;
+  border-radius: 20px;
+  background: var(--sc);
+  color: var(--on);
+  font-size: 14px;
+  font-weight: 700;
+}
+.comparison > div {
+  white-space: nowrap;
+}
+.comparison > div {
+  min-width: 88px;
+}
+.runners .caption {
+  flex-wrap: wrap;
+}
+.shelf .title {
+  -webkit-line-clamp: 2;
+}
+.take > .named .title {
+  font-size: 20px;
+}
+.caption .named,
+.people .named {
+  justify-content: center;
+}
+.tropes p {
+  width: 100%;
+}
+.hand.long {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+}
+.whole {
+  max-height: 60dvh;
+  overflow: auto;
+}
+button.more {
+  min-height: 44px;
+  padding: 6px 16px;
+  margin: 6px 0;
+  font-size: 15px;
+}
+@media (max-width: 899px) and (max-height: 720px) {
+  h2 {
+    font-size: 32px;
+  }
+  .cour {
+    --poster: 6.2dvh;
+    padding: 6px 12px;
+  }
+  .cour.best {
+    --poster: 8.4dvh;
+  }
+  .cour .season {
+    margin-top: 3px;
+  }
+  .featured .cv,
+  .fightQuiz .featured .cv,
+  .shelf .featured .cv {
+    width: 23dvh;
+  }
+  .fightQuiz .featured,
+  .digging .featured,
+  .shelf .featured {
+    min-height: 37dvh;
+  }
+  .runners .cv {
+    width: 12dvh;
+  }
+  .runners > div {
+    gap: 4px;
+  }
+  .take > .title,
+  .take > .named {
+    font-size: 17px;
+  }
+  .take {
+    gap: 4px;
+  }
+  .score strong,
+  .score:last-child strong {
+    font-size: 40px;
+  }
+  .dr .cv {
+    width: 60px;
+  }
+  .dr {
+    padding: 8px 12px;
+  }
+  .haul .rows > .cv {
+    width: 21dvh;
+  }
+  .role .portrait {
+    width: 46px;
+  }
+  button.role {
+    padding: 4px 10px;
+  }
+  .actor {
+    padding: 8px 14px;
+  }
+  .actor > .portrait {
+    width: 26%;
+  }
+  .genre {
+    min-height: 40px;
+    padding-block: 5px;
+  }
+  .highest {
+    min-height: 60px;
+  }
+  .manga .mini .cv {
+    width: 11.5dvh;
+  }
+  .story.share canvas {
+    max-width: 42dvh;
+  }
+  button:not(.cv, .more) {
+    padding-block: 6px;
+  }
+  form .btn,
+  :is(.share, .shared) .after .btn:first-child,
+  .share > .body > .btn {
+    min-height: 50px;
+  }
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  .manga .mini {
+    width: 60%;
+    flex-direction: row;
+  }
+  .pageCount:has(+ .mini) {
+    width: 34%;
+  }
+  .take > .named .title {
+    font-size: 30px;
+  }
+  .take > .named {
+    gap: 4px 14px;
+  }
+  .manga .mini .cv {
+    width: 32%;
+  }
+}
+.small {
+  text-wrap: pretty;
+}
+.faves .mini .cv:only-child {
+  width: min(56%, 34dvh);
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  .seasons .rows {
+    align-items: stretch;
+  }
+  .cour {
+    margin-block: 16px;
+  }
+  .cour.best {
+    margin-block: 0;
   }
 }

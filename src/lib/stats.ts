@@ -1,4 +1,4 @@
-import { favouriteCard, haulCard, studioCard, voiceCard, type Cast, type Favourites } from "./extras"
+import { favouriteCard, haulCard, studioCard, tropes, voiceCard, type Cast, type Favourites } from "./extras"
 import type { Anime, Card, Kind, FormatKey, Note, Recap, Season, Summary } from "./types"
 
 interface PartialDate { year?: number | null; month?: number | null; day?: number | null }
@@ -16,20 +16,18 @@ export interface Entry {
     title: { english: string | null; romaji?: string }
     format: string
     isAdult: boolean
-    episodes: number | null
+    episodes?: number | null
     chapters?: number | null
     volumes?: number | null
     staff?: { edges: {role:string;node:{name:{userPreferred:string}}}[] }
-    tags?: { name:string; rank:number; isAdult:boolean; isMediaSpoiler:boolean; isGeneralSpoiler:boolean }[]
-    duration: number | null
+    duration?: number | null
     genres: string[]
     meanScore: number | null
-    popularity: number | null
-    seasonYear: number | null
+    popularity?: number | null
+    seasonYear?: number | null
     startDate?: PartialDate
-    bannerImage?: string | null
-    coverImage: { extraLarge: string; large?: string; color: string | null }
-    studios: { nodes: { name: string; isAnimationStudio: boolean }[] }
+    coverImage: { extraLarge: string; color: string | null }
+    studios?: { nodes: { name: string; isAnimationStudio: boolean }[] }
   }
 }
 export interface Activity {
@@ -38,7 +36,7 @@ export interface Activity {
   status: string
   progress: string | null
 }
-interface Options { now: number; timeZone: string; complete: boolean; truncated?: boolean
+interface Options { now: number; timeZone: string; complete: boolean
   manga?: Entry[]; favourites?: Favourites; cast?: Cast[]; demo?: boolean
 }
 const formats: Record<string, FormatKey> = {
@@ -46,6 +44,19 @@ const formats: Record<string, FormatKey> = {
   TV: "TV", TV_SHORT: "TV", MOVIE: "Movies", OVA: "OVAs", ONA: "ONAs", SPECIAL: "Specials",
 }
 const seasons: Season[] = ["winter", "spring", "summer", "fall"]
+
+/** Changed during the year, or dated in it. */
+export const touched = (e: Entry, year: number, start: number) =>
+  e.startedAt.year === year || e.completedAt.year === year || e.updatedAt >= start
+
+/** Whether only the activity log can say what was watched in the year. Dates settle most entries. */
+export function needsHistory(e: Entry, year: number, start: number, end: number) {
+  if (!touched(e, year, start)) return false
+  if (e.status === "REPEATING") return true
+  const from = e.startedAt.year, to = e.completedAt.year
+  if (to === year) return !!from && from !== year && e.media.episodes !== 1
+  return !(from === year && !to && e.updatedAt < end)
+}
 
 export function uniqueEntries(entries: Entry[]) {
   return [...new Map(entries.filter(e => e.media && e.status !== "PLANNING" && formats[e.media.format])
@@ -64,8 +75,6 @@ export function realNote(input: string) {
   return (clean + clean).indexOf(clean, 1) === clean.length
 }
 
-// These describe most anime, so they say nothing about someone's taste.
-const castTags = /protagonist$|^primarily .* cast$|^heterosexual$/i
 const completed = (a: Activity) => /^(completed|rewatched|repeated)$/i.test(a.status)
 // AniList stamps today's date on titles marked completed, so 20 on one day is a list being filled in.
 function withoutImportDates(entries: Entry[]) {
@@ -105,7 +114,7 @@ function ranking(names: string[]) {
 }
 
 function measure(entry: Entry, log: Activity[], date: Intl.DateTimeFormat,
-  started: boolean, finished: boolean, latest: boolean, truncated: boolean) {
+  started: boolean, finished: boolean, latest: boolean) {
   const { media: m, startedAt, progress } = entry
   const watched = new Set<number>()
   const daily = new Map<string, Set<number>>()
@@ -130,16 +139,19 @@ function measure(entry: Entry, log: Activity[], date: Intl.DateTimeFormat,
       }
     }
   }
-  const result = (count: number, measured = true) => ({ count, measured, daily })
-  if (watched.size && !truncated) return result(watched.size)
-  if (finished && (started || !startedAt.year) && m.episodes) return result(m.episodes)
+  const result = (count: number, measured = true) => ({ count, measured, daily, last: Math.max(0, ...watched) })
+  // Dates first: people often log "episode 2" and then "completed", which leaves most episodes out of the log.
+  if (finished && (started || !startedAt.year || m.episodes === 1) && m.episodes) return result(m.episodes)
   if (watched.size) return result(watched.size)
   if (started && !finished && latest) return result(progress)
   return result(0, false)
 }
 
+const picture = ({ title, cover, color }: Anime) => ({ title, cover, color })
+const defending = (a: Anime | null) => a && { title: a.title, you: a.score!, everyone: a.meanScore! }
+
 function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activities: Activity[],
-  { now, timeZone, complete, truncated = false, favourites, cast }: Options) {
+  { now, timeZone, complete, favourites, cast }: Options) {
   const reading = kind === "manga"
   let volumes = 0, partial = false
   const date = new Intl.DateTimeFormat("sv-SE", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" })
@@ -173,22 +185,25 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
     const month = completedAt.year === year && completedAt.month ? completedAt.month :
       finish ? Number(date.format(finish.createdAt * 1000).slice(5,7)) : null
     const latest = ![...dates].some(y => y && y > year) && localYear(entry.updatedAt * 1000) <= year
-    const { count, measured, daily } = measure(entry, log, date, started, finished, latest, truncated)
+    const { count, measured, daily, last } = measure(entry, log, date, started, finished, latest)
     episodes += count
     if (reading) {
       if (!measured) partial = true
       if (finished && (started || !startedAt.year)) volumes += m.volumes ?? 0
       else if (started && !finished && latest) volumes += entry.progressVolumes ?? 0
-    } else minutes += count * (m.duration ?? 0)
+    } else {
+      minutes += count * (m.duration ?? 0)
+      if (!measured || count && !m.duration) partial = true
+    }
     const anime: Anime & { measured: boolean } = {
       measured,
       id: m.id, title: m.isAdult ? "Hidden title" : m.title.english || m.title.romaji || "Untitled",
-      cover: m.isAdult ? "" : m.coverImage.extraLarge || m.coverImage.large || "",
-      color: m.isAdult ? null : m.coverImage.color, banner: m.isAdult ? null : m.bannerImage ?? null,
-      format: formats[m.format], releaseYear: m.startDate?.year ?? m.seasonYear,
-      totalEpisodes: m.episodes, progress, episodesInYear: count,
+      cover: m.isAdult ? "" : m.coverImage.extraLarge || "",
+      color: m.isAdult ? null : m.coverImage.color,
+      format: formats[m.format], releaseYear: m.startDate?.year ?? m.seasonYear ?? null,
+      totalEpisodes: m.episodes ?? null, progress: latest ? progress : last || progress, episodesInYear: count,
       outcome: finished ? "finished" : status === "DROPPED" ? "dropped" : status === "PAUSED" ? "paused" : "watching",
-      finishedMonth: month, score: entry.score || null, meanScore: m.meanScore, popularity: m.popularity,
+      finishedMonth: month, score: entry.score || null, meanScore: m.meanScore, popularity: m.popularity ?? null,
     }
     if (reading && !m.isAdult) {
       const staff = m.staff?.edges ?? []
@@ -209,7 +224,9 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
   const recap: Recap = { kind, name, year, cards, years: Array.from(years, ([year,count]) => ({ year,count })).sort((a,b) => b.year-a.year) }
   const total = shows.length, hours = Math.round(minutes / 60)
   const visible = shows.filter(a => !sources.get(a)!.media.isAdult)
-  if (!shows.length) return { recap, visible, partial }
+  const empty = { ranked: [] as Anime[], above: null as Anime | null, below: null as Anime | null, notes: [] as Note[], next: [] as Anime[],
+    scores: 0, finishOrder: (_: Anime) => 0 }
+  if (!shows.length) return { recap, visible, partial, ...empty }
   const outcomes = { finished: 0, paused: 0, watching: 0, dropped: 0 }
   for (const a of shows) outcomes[a.outcome]++
   const byEpisodes = (a: Anime, b: Anime) => b.episodesInYear - a.episodesInYear
@@ -221,24 +238,19 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
   const seasonPeak = Math.max(...seasons.map(s => bySeason[s].length))
   const leaders = seasons.filter(s => bySeason[s].length === seasonPeak)
   const season = leaders.length === 1 ? leaders[0] : null
-  if (months.reduce((a,b) => a+b) >= 4) cards.push({ id: "seasons", best: season, seasons: bySeason,
+  if (months.reduce((a,b) => a+b) >= 4) cards.push({ id: "seasons", kind, best: season, seasons: bySeason,
     bestMonth: { month: months.indexOf(peak), count: peak } })
   const publicGenres = new Set(visible.flatMap(a => sources.get(a)!.media.genres))
   const genres = ranking(shows.flatMap(a => sources.get(a)!.media.genres.filter(g => publicGenres.has(g))))
-  if (total >= 5) {
-    const tropes = ranking(visible.flatMap(a => [...new Set((sources.get(a)!.media.tags ?? [])
-      .filter(t => t.rank >= 60 && !t.isAdult && !t.isMediaSpoiler && !t.isGeneralSpoiler).map(t => t.name))]))
-      .filter(t => t.count >= 3 && !castTags.test(t.name)).slice(0,3)
-    cards.push({ id: "type", total, genres: genres.slice(0,5), tropes })
-  }
+  if (total >= 5 && genres.length)
+    cards.push({ id: "type", kind, total, genres: genres.slice(0,5), tropes: tropes(visible, cast ?? []) })
   const studios = !reading && studioCard(visible,sources,favourites)
   if (studios) cards.push(studios)
   if (!reading && total >= 5) {
     const known = shows.filter(a => a.releaseYear).sort((a,b) => a.releaseYear! - b.releaseYear!)
     const older = known.filter(a => a.releaseYear! < year).length
     const oldest = known.find(a => visible.includes(a))
-    if (oldest) cards.push({ id: "digging", year, older, newer: known.length - older, oldest,
-      releases: ranking(known.map(a => String(a.releaseYear))).map(r => ({ year: +r.name, count: r.count })).sort((a,b) => a.year-b.year) })
+    if (oldest) cards.push({ id: "digging", year, older, newer: known.length - older, oldest })
   }
   let best = 5
   let binge: Extract<Card, {id:"binge"}> | undefined
@@ -267,15 +279,15 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
   const mid = (scored.length-1)/2
   const median = scored.length ? (scored[Math.floor(mid)].score! + scored[Math.ceil(mid)].score!)/2 : 0
   const ranked = scored.filter(a => !sources.get(a)!.media.isAdult)
-  let above: Anime | null = null, below: Anime | null = null
-  if (scored.length >= 5) {
+  const gap = (a: Anime) => a.score! - a.meanScore!
+  const sorted = ranked.filter(a => a.meanScore != null).sort((a,b) => gap(b) - gap(a))
+  const above = sorted.find(a => gap(a) >= 10) ?? null
+  const below = sorted.reverse().find(a => gap(a) <= -10) ?? null
+  const enough = scored.length >= 5
+  if (enough) {
     const popular = ranked.filter(a => a.popularity != null).sort((a,b) => a.popularity! - b.popularity!)
     const gem = popular.find(a => a.score! >= median && a.popularity! < 60000)
-    if (!reading && gem) cards.push({ id: "gem", anime: gem, mostPopular: popular.at(-1) === gem ? null : popular.at(-1)! })
-    const gap = (a: Anime) => a.score! - a.meanScore!
-    const sorted = ranked.filter(a => a.meanScore != null).sort((a,b) => gap(b) - gap(a))
-    above = sorted.find(a => gap(a) >= 10) ?? null
-    below = sorted.reverse().find(a => gap(a) <= -10) ?? null
+    if (!reading && gem) cards.push({ id: "gem", anime: gem })
     if (above || below) cards.push({ id: "fight", above, below })
   }
   const dropped = visible.filter(a => a.outcome === "dropped" && a.progress)
@@ -290,21 +302,84 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
   }
   if (notes.length) cards.push({ id: "notes", notes })
   if (ranked.length >= 3) cards.push({ id: "shelf", top: ranked.slice(0,3) })
-  const next = visible.filter(a => a.outcome === "watching" && !(a.totalEpisodes && a.progress >= a.totalEpisodes)).sort(byEpisodes)
+  const next = visible.filter(a => a.outcome === "watching" && a.progress && !(a.totalEpisodes && a.progress >= a.totalEpisodes)).sort(byEpisodes)
   if (next.length) cards.push({ id: "next", year, isCurrentYear: year === localYear(now),
     shows: next.slice(0,3), total: outcomes.watching })
-  const defend = above ?? below
+  const defend = enough ? above ?? below : null
   const summary: Summary = {
-    kind, name, year, total, episodes, hours, genre: genres[0]?.name ?? null, season,
-    top: ranked.slice(0,3).map(({ title, cover, color }) => ({ title, cover, color })),
-    defend: defend && { title: defend.title, you: defend.score!, everyone: defend.meanScore! },
+    kind, name, year, total, episodes, hours, ...(partial && { partial }), genre: genres[0]?.name ?? null, season,
+    top: ranked.slice(0,3).map(picture), defend: defending(defend),
   }
   cards.push({ id: "share", summary })
-  return { recap, visible, partial }
+  return { recap, visible, partial, ranked, above, below, notes, next, scores: scored.length, finishOrder }
 }
 
-export const order: Card["id"][] = ["opening","damage","seasons","type","studios","digging","binge","haul",
-  "faves","voice","gem","fight","dropped","notes","manga","shelf","next","share"]
+export const order: Card["id"][] = ["opening","damage","manga","seasons","type","studios","digging","binge","haul",
+  "faves","voice","gem","fight","dropped","notes","shelf","next","share"]
+
+/** Adds a card in story order without moving the others. */
+export function place(cards: Card[], card: Card) {
+  const after = cards.findIndex(c => order.indexOf(c.id) > order.indexOf(card.id))
+  return after < 0 ? [...cards, card] : [...cards.slice(0,after), card, ...cards.slice(after)]
+}
+
+type Built = ReturnType<typeof buildKind>
+const labels: Partial<Record<FormatKey, string>> = { "Light novels": "Light novel", "One-shots": "One-shot" }
+const mark = (a: Anime): Anime => ({ ...a, label: labels[a.format] ?? "Manga" })
+// Up to n in total, and at least one from each side that has any.
+const both = <T>(a: T[], b: T[], n: number) => {
+  const first = a.slice(0, n - Math.min(b.length, Math.max(1, n - a.length)))
+  return [...first, ...b.slice(0, n - first.length)]
+}
+
+/** Cards about single titles show anime and manga together. Totals stay apart: episodes and chapters do not add up. */
+function mix(anime: Built, books: Built): Card[] {
+  const find = <T extends Card["id"]>(from: Built, id: T) =>
+    from.recap.cards.find(c => c.id === id) as Extract<Card,{id:T}> | undefined
+  const read = find(books,"damage")!, watched = find(anime,"damage")!
+  const first = read.total > watched.total
+  const gap = (a: Anime | null) => a ? a.score! - a.meanScore! : 0
+  const enough = anime.scores + books.scores >= 5
+  const above = !enough ? null : gap(books.above) > gap(anime.above) ? mark(books.above!) : anime.above
+  const below = !enough ? null : gap(books.below) < gap(anime.below) ? mark(books.below!) : anime.below
+  const top = [
+    ...anime.ranked.slice(0,3).map(a => ({ a, at: anime.finishOrder(a) })),
+    ...books.ranked.slice(0,3).map(a => ({ a: mark(a), at: books.finishOrder(a) })),
+  ].sort((x,y) => y.a.score! - x.a.score! || y.at - x.at).slice(0,3).map(x => x.a)
+  const side = (from: Built, s: Note["side"]) => from.notes.filter(n => n.side === s)
+  const notes = (["better","worse","rest"] as const).flatMap(s =>
+    both(side(anime,s), side(books,s).map(n => ({ ...n, anime: mark(n.anime) })), 2))
+  const next = both(anime.next, books.next.map(mark), 3)
+  const likes = find(anime,"faves"), reads = find(books,"faves")
+  const characters = [...new Map([...(likes?.characters ?? []), ...(reads?.characters.map(c => ({ ...c, from: mark(c.from) })) ?? [])]
+    .reverse().map(c => [c.name,c])).values()].reverse().slice(0,3)
+  const loved = both(likes?.anime ?? [], reads?.anime.map(mark) ?? [], 3)
+  const best = books.visible.filter(a => a.outcome === "finished" && a.score).sort((a,b) => b.score! - a.score!)[0] ?? null
+  // The best manga gets its own cover here unless the top three already shows it.
+  const shown = best && top.length === 3 && top.some(a => a.id === best.id && a.label)
+  const covers = find(books,"opening")!.covers
+  const opening = find(anime,"opening")!, share = find(anime,"share")!
+  const wall = both(opening.covers.slice(0,6), covers.map(mark).slice(0,1), 6)
+  const larger = first ? books : anime
+  const cards: (Card | false | undefined)[] = [
+    { ...opening, covers: wall, mixed: true }, watched,
+    { id:"manga", total:read.total, finished:read.outcomes.finished, chapters:read.episodes, partial:books.partial,
+      best: shown ? null : best, covers: covers.filter(a => a !== best).slice(0,3), first },
+    find(larger,"seasons") ?? find(anime,"seasons"), find(larger,"type") ?? find(anime,"type"),
+    ...(["studios","digging","binge","haul","voice","gem","dropped"] as const).map(id => find(anime,id)),
+    (characters.length > 0 || loved.length > 0) && { id:"faves", characters, anime: loved },
+    (!!above || !!below) && { id:"fight", above, below },
+    notes.length > 0 && { id:"notes", notes, mixed: books.notes.length > 0 },
+    top.length === 3 && { id:"shelf", top },
+    next.length > 0 && { ...(find(anime,"next") ?? find(books,"next")!), shows: next },
+    { id:"share", summary: { ...share.summary, top: top.map(picture), defend: defending(above ?? below),
+      genre: find(larger,"share")!.summary.genre, season: find(larger,"share")!.summary.season,
+      manga: { total:read.total, chapters:read.episodes, partial:books.partial } } },
+  ]
+  const story = cards.filter(c => !!c).sort((a,b) => order.indexOf(a.id) - order.indexOf(b.id))
+  if (first) story.splice(1, 2, story[2], story[1])
+  return story
+}
 
 export function buildStory(name: string, year: number, raw: Entry[], activities: Activity[], options: Options) {
   const anime = buildKind(name,year,"anime",raw,activities,options)
@@ -318,15 +393,8 @@ export function buildStory(name: string, year: number, raw: Entry[], activities:
     return books
   }
   recap.years = combined
-  const cards = recap.cards
-  const damage = books.recap.cards.find(c => c.id === "damage")
-  if (damage) {
-    const finished = books.visible.filter(a => a.outcome === "finished" && a.score)
-      .sort((a,b) => b.score! - a.score!)
-    cards.push({id:"manga", total:damage.total, finished:damage.outcomes.finished, chapters:damage.episodes,
-      partial:books.partial, best:finished[0] ?? null, covers:books.visible.slice(0,9)})
-    cards.sort((a,b) => order.indexOf(a.id) - order.indexOf(b.id))
-  }
+  if (books.recap.cards.length) recap.cards = mix(anime,books)
+  const { cards } = recap
   if (!options.demo) for (const id of ["haul","dropped","gem","seasons","shelf"]) {
     if (cards.filter(c => c.id !== "binge" && c.id !== "voice").length <= 13) break
     const index = cards.findIndex(c => c.id === id)

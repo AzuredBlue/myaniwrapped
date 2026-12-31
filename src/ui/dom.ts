@@ -26,7 +26,8 @@ export function popup(...content: Node[]) {
   )
   d.showModal()
 }
-export function cover(a: Anime) {
+/** `thumb` picks the smaller file, for covers up to about 110px wide. */
+export function cover(a: Anime, thumb = false) {
   const image = el("img")
   image.alt = a.title
   image.crossOrigin = "anonymous"
@@ -37,10 +38,14 @@ export function cover(a: Anime) {
   image.onerror = () => {
     b.replaceChildren(el("span", "title", a.title))
   }
-  if (a.cover) image.src = a.cover
+  if (a.cover) image.src = thumb ? small(a.cover) : a.cover
   else b.replaceChildren(el("span", "title", a.title))
   return b
 }
 export const small = (url: string) => url.replace("/cover/large/", "/cover/medium/")
-export const count = (n: number, word: string) => n + " " + word + (n === 1 ? "" : "s")
-export const title = (a: Anime) => el("b", "title", a.title)
+export const number = (n: number) => n.toLocaleString("en-US")
+export const count = (n: number, word: string) => number(n) + " " + word + (n === 1 ? "" : "s")
+export const title = (a: Anime) => {
+  const name = el("b", "title", a.title)
+  return a.label ? box("named", name, el("span", "label", a.label)) : name
+}

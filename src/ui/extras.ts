@@ -1,11 +1,11 @@
 import type { Card, Anime, StudioPick } from "../lib/types"
-import { box, el, cover, p, heading, title, button, popup, count } from "./dom"
+import { box, el, cover, p, heading, title, button, popup, count, number } from "./dom"
 import { shape, polygon, type Shape } from "./theme"
 
 type Extra = Extract<Card, { id: "studios" | "haul" | "faves" | "voice" | "manga" }>
 
-function covers(shows: Anime[]) {
-  return box("mini", ...shows.slice(0, 3).map((a) => cover(a)))
+function covers(shows: Anime[], named = false) {
+  return box("mini", ...shows.slice(0, 3).map((a) => (named ? box("loved", cover(a), title(a)) : cover(a))))
 }
 function portrait(name: string, url: string, kind?: Shape) {
   const img = el("img", "portrait")
@@ -68,7 +68,7 @@ export function extras(c: Extra, body: HTMLElement) {
             ),
           ),
         )
-      if (c.anime.length) rows.append(covers(c.anime))
+      if (c.anime.length) rows.append(covers(c.anime, true))
       body.append(heading("Still a fave"), rows)
       break
     }
@@ -91,7 +91,7 @@ export function extras(c: Extra, body: HTMLElement) {
       break
     }
     case "manga": {
-      const rows = box("rows", box("pageCount", el("strong", "", String(c.total)), "manga"))
+      const rows = box("rows", box("pageCount", el("strong", "", number(c.total)), "manga"))
       const best = c.best
       if (best)
         rows.append(
@@ -105,9 +105,18 @@ export function extras(c: Extra, body: HTMLElement) {
         )
       else if (c.covers.length) rows.append(covers(c.covers))
       body.append(
-        heading("Meanwhile, on paper…"),
+        heading(c.first ? "You read" : "Meanwhile, on paper…"),
         rows,
-        p((c.finished ? c.finished + " finished, " : "") + (c.partial ? (c.finished ? "at" : "At") + " least " : "") + count(c.chapters, "chapter") + ".", "lead"),
+        p(
+          [
+            c.finished ? number(c.finished) + " finished" : "",
+            c.chapters ? (c.partial ? "at least " : "") + count(c.chapters, "chapter") : "",
+          ]
+            .filter(Boolean)
+            .join(", ")
+            .replace(/^at/, "At") + (c.finished || c.chapters ? "." : ""),
+          "lead",
+        ),
       )
       break
     }

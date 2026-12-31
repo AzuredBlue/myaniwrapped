@@ -2,7 +2,8 @@ import type { Anime, Card, Kind, StudioPick } from "./types"
 import type { Entry } from "./stats"
 
 type Nodes<T> = { nodes: T[] }
-type Person = { id: number; name: { userPreferred: string }; image: { large: string } }
+type Person = { name: { userPreferred: string }; image: { large: string } }
+type Tag = { name: string; rank: number; isAdult: boolean; isMediaSpoiler: boolean; isGeneralSpoiler: boolean }
 export interface Favourites {
   anime?: Nodes<{ id: number }>
   manga?: Nodes<{ id: number }>
@@ -11,34 +12,39 @@ export interface Favourites {
 }
 export interface Cast {
   id: number
-  characters: { edges: { role: string; node: Person; voiceActors: Person[] }[] }
+  tags?: Tag[]
+  characters: { edges: { role: string; node: Person; voiceActors: (Person & { id: number })[] }[] }
 }
 
 export function favouriteCard(shows: Anime[], kind: Kind, favourites?: Favourites): Card | undefined {
   if (!favourites) return
   const byId = new Map(shows.map(a => [a.id,a]))
-  const anime = (favourites[kind]?.nodes ?? []).flatMap(m => byId.get(m.id) ?? []).slice(0,3)
   const characters = (favourites.characters?.nodes ?? []).flatMap(c => {
     const from = c.media.nodes.map(m => byId.get(m.id)).find(a => a)
     return from ? [{ name:c.name.userPreferred, image:c.image.large, from }] : []
   }).slice(0,3)
+  // A title already named under its character is not shown again.
+  const anime = (favourites[kind]?.nodes ?? []).flatMap(m => byId.get(m.id) ?? [])
+    .filter(a => !characters.some(c => c.from === a)).slice(0,3)
   if (anime.length || characters.length) return { id:"faves", anime, characters }
 }
 
 export function studioCard(shows: Anime[], sources: Map<Anime,Entry>, favourites?: Favourites): Card | undefined {
   const groups = new Map<string, Anime[]>()
   for (const a of shows) {
-    for (const studio of sources.get(a)!.media.studios.nodes) {
-      if (!studio.isAnimationStudio) continue
-      if (!groups.has(studio.name)) groups.set(studio.name, [])
-      groups.get(studio.name)!.push(a)
+    // AniList often lists the same studio twice on one title.
+    const studios = sources.get(a)!.media.studios?.nodes.filter(s => s.isAnimationStudio) ?? []
+    for (const name of new Set(studios.map(s => s.name))) {
+      if (!groups.has(name)) groups.set(name, [])
+      groups.get(name)!.push(a)
     }
   }
   const picks = Array.from(groups, ([name,shows]) => {
     const scored = shows.filter(a => a.score)
     const average = scored.length >= 3 ? scored.reduce((sum,a) => sum + a.score!,0) / scored.length : null
     const favourite = favourites?.studios?.nodes.some(s => s.name === name) ?? false
-    const pick: StudioPick = { name, count:shows.length, favourite, average, shows:shows.slice(0,3) }
+    const pick: StudioPick = { name, count:shows.length, favourite, average,
+      shows:[...new Map(shows.map(a => [a.title,a])).values()].slice(0,3) }
     return pick
   }).sort((a,b) => b.count-a.count)
   const most = picks[0]
@@ -68,8 +74,23 @@ export function haulCard(shows: Anime[], sources: Map<Anime,Entry>, year: number
   return haul
 }
 
+// These describe most anime, so they say nothing about someone's taste.
+const castTags = /protagonist$|^primarily .* cast$|^heterosexual$|^ensemble cast$/i
+export function tropes(shows: Anime[], cast: Cast[]) {
+  const ids = new Set(shows.map(a => a.id)), counts = new Map<string, number>()
+  for (const { id, tags } of cast) {
+    if (!ids.has(id)) continue
+    for (const t of tags ?? []) {
+      if (t.rank < 60 || t.isAdult || t.isMediaSpoiler || t.isGeneralSpoiler || castTags.test(t.name)) continue
+      counts.set(t.name,(counts.get(t.name) ?? 0) + 1)
+    }
+  }
+  return Array.from(counts,([name,count]) => ({name,count})).filter(t => t.count >= 3)
+    .sort((a,b) => b.count-a.count).slice(0,3)
+}
+
 export function voiceCard(shows: Anime[], cast: Cast[]): Card | undefined {
-  if (shows.length < 3 || shows.length > 300) return
+  if (shows.length < 3) return
   const byId = new Map(cast.map(c => [c.id,c]))
   const actors = new Map<number, {person:Person; roles: Map<number,{character:string;image:string;anime:Anime}>}>()
   for (const anime of shows) {

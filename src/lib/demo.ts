@@ -1,4 +1,5 @@
 import media from "./demo-media.json"
+import books from "./demo-manga.json"
 import { buildRecap, type Entry } from "./stats"
 import type { Kind, Recap } from "./types"
 
@@ -32,23 +33,26 @@ export function demoRecap(kind: Kind = "anime"): Recap {
     ...person(i,name), media:{nodes:[{id:media[i].id}]},
   }))
   const cast = entries.map(({media:m},i) => ({
-    id:m.id, characters:{edges:i < 4 ? [{role:"MAIN",node:characters[i],voiceActors:[actor]}] : []},
-  }))
-  const titles = {nodes:media.slice(0,3).map(m => ({id:m.id}))}
-  const favourites = {anime:titles,manga:titles,characters:{nodes:characters},studios:{nodes:[{name:"Sunrise"}]}}
-  for (const [i,e] of entries.entries()) {
-    e.media.tags = ["Found Family","Coming of Age","Ensemble Cast"].slice(0,i%4).map(name => ({
+    id:m.id, tags:["Found Family","Coming of Age","Iyashikei"].slice(0,i%4).map(name => ({
       name,rank:80,isAdult:false,isGeneralSpoiler:false,isMediaSpoiler:false,
-    }))
-  }
-  const manga = entries.slice(0,16).map((e,i) => ({
-    ...e, progressVolumes:2, media:{...e.media,format:i === 4 ? "NOVEL" : i === 6 ? "ONE_SHOT" : "MANGA",
-      chapters:i === 6 ? 1 : 15+i, volumes:i === 6 ? 1 : 3,
-      staff:{edges:[{role:"Story & Art",node:person(5,"Sora Hayashi")}]},
-    },
+    })), characters:{edges:i < 4 ? [{role:"MAIN",node:characters[i],voiceActors:[actor]}] : []},
   }))
+  const favourites = {anime:{nodes:[{id:media[9].id},{id:media[15].id}]},manga:{nodes:[{id:books[8].id}]},characters:{nodes:characters},studios:{nodes:[{name:"Sunrise"}]}}
+  const manga = books.map((m, i): Entry => {
+    const reading = m.chapters === null || i === 9, month = i % 5 === 0 ? 7 : i % 12 + 1
+    return {
+      media: { ...m, isAdult: false, format: i === 1 ? "NOVEL" : m.format }, status: reading ? "CURRENT" : "COMPLETED",
+      updatedAt: Date.UTC(year, month - 1, 20) / 1000, progress: reading ? 41 + i * 6 : m.chapters!,
+      startedAt: { year, month: 1 }, completedAt: reading ? {} : { year, month, day: 20 },
+      score: [82, 58, 76, 0, 0, 91, 74, 80, 98, 0][i] ?? 75,
+      notes: i === 8 ? "Had to put it down for a week. Then finished it in one night." : null,
+    }
+  })
   return buildRecap("Mika", year, kind === "anime" ? entries : [], [{
     media: { id: media[15].id }, createdAt: Date.UTC(year, 3, 19, 17) / 1000,
     status: "watched episode", progress: "1 - 11",
+  }, {
+    media: { id: media[0].id }, createdAt: Date.UTC(year, 9, 18, 17) / 1000,
+    status: "watched episode", progress: "20 - 26",
   }], { now: Date.UTC(year, 11, 31), timeZone: "UTC", complete: true, manga, cast, favourites, demo:true })
 }

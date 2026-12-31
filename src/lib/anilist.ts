@@ -22,9 +22,9 @@ export class AniList {
   private jobs = new Map<string, Job>()
   private queue: Job[] = []
   private running = 0
+  private cold = true
   private remaining: number | null = null
   private budgetExpires = 0
-  private renewed = false
   private quietTimer?: ReturnType<typeof setTimeout>
   private until = 0
   private timer?: ReturnType<typeof setTimeout>
@@ -90,7 +90,6 @@ export class AniList {
     for (const report of callbacks) report?.({ step: "waiting", until })
     this.timer = setTimeout(() => {
       this.until = 0
-      this.renewed = true
       this.remaining = null
       this.pump()
     }, until - Date.now())
@@ -102,13 +101,11 @@ export class AniList {
     this.queue.sort((a,b) => Number(background(a)) - Number(background(b)))
     if (!this.running && this.remaining !== null && Date.now() >= this.budgetExpires) {
       this.remaining = null
-      this.renewed = true
     }
     while (this.queue.length && !this.until) {
       if (this.remaining === null) {
-        // Only foreground work can probe an unknown budget before a known reset.
-        if (this.running || (!this.renewed && background(this.queue[0]))) return
-        this.renewed = false
+        // An unknown budget is probed one request at a time, except that a visit starts with both lists.
+        if (this.running >= (this.cold && !background(this.queue[0]) ? 2 : 1)) return
       } else {
         if (background(this.queue[0]) && this.remaining <= 8) {
           // A foreground request can still use the remaining slots immediately.
@@ -134,11 +131,13 @@ export class AniList {
         method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: job.key, signal,
       })
+      this.cold = false
       const header = response.headers.get("X-RateLimit-Remaining")
       this.budgetExpires = Date.now() + 61000
-      // Parallel responses may arrive out of order. Never refund a reserved slot.
+      // Parallel responses may arrive out of order. Never refund a reserved slot, and count the
+      // requests still under way when this is the first answer.
       this.remaining = header && /^\d+$/.test(header)
-        ? Math.min(Number(header), this.remaining ?? Infinity) : null
+        ? Math.min(Number(header), this.remaining ?? Number(header) - this.running + 1) : null
       if (response.status === 429) {
         const reset = Number(response.headers.get("X-RateLimit-Reset")) * 1000
         retry = true
@@ -158,8 +157,11 @@ export class AniList {
       signal.throwIfAborted()
       const item = { data, expires: Date.now() + ttl }
       this.cache.set(job.key, item)
-      try { sessionStorage.setItem(job.key, JSON.stringify(item)) } catch { /* memory cache still works */ }
       job.resolve(data)
+      // Large lists take a while to write, so let the page draw first.
+      setTimeout(() => {
+        try { sessionStorage.setItem(job.key, JSON.stringify(item)) } catch { /* memory cache still works */ }
+      }, 500)
     } catch (error) {
       job.reject(error)
     } finally {

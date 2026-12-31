@@ -1,14 +1,13 @@
 import { Answers } from "./ui/questions"
 import "@fontsource-variable/google-sans-flex/wdth.css"
 import { shape, theme, tones, wave, transition, polygon } from "./ui/theme"
-import "@fontsource/zen-kaku-gothic-new/700.css"
-import "@fontsource/klee-one/600.css"
 import "./styles/main.css"
 import type { Card, Note, Progress, Recap, Summary } from "./lib/types"
 import { decodeSummary, encodeSummary, loadRecap, RecapFailure } from "./lib/index"
-import { box, button, el, heading, p, popup, push, site, desktop, small } from "./ui/dom"
+import { box, button, el, heading, p, popup, push, site, desktop, small, count } from "./ui/dom"
 import { notesView, renderCard } from "./ui/cards"
 import { summaryImage, save } from "./ui/images"
+import { handwriting, japanese } from "./ui/fonts"
 
 let answers = new Answers()
 const live = el("div", "sr")
@@ -23,7 +22,8 @@ let name = "",
 let recap: Recap | undefined,
   index = 0,
   note: Note | undefined,
-  picking = false
+  picking = false,
+  asked = false
 try {
   name = localStorage.getItem("last-name") || ""
 } catch {}
@@ -50,10 +50,10 @@ function screen(hue: number, id = "", direction = 0) {
     )
   })
   stage.replaceChildren(page)
-  const footer = el("footer", "", site + (name ? ", " + name : "") + " " + year)
-  page.append(footer)
+  // These screens already say all of it.
+  if (!/start|opening|share/.test(id)) page.append(el("footer", "", site + (name ? ", " + name : "") + " " + year))
   if (old && direction) queueMicrotask(() => transition(old, page, Math.sign(direction)))
-  return { body, page, footer }
+  return { body, page }
 }
 function shapes() {
   return box("shapes", shape("cookie"), shape("clover"), shape("sunny"))
@@ -72,7 +72,7 @@ function reset() {
 function start(error = "", hue = 52, years: Recap["years"] = []) {
   reset()
   history.replaceState(null, "", location.pathname)
-  const { body, footer } = screen(hue, "start")
+  const { body } = screen(hue, "start")
   const input = el("input")
   input.value = name
   input.required = true
@@ -82,10 +82,9 @@ function start(error = "", hue = 52, years: Recap["years"] = []) {
   input.spellcheck = false
   input.pattern = ".*\\S.*"
   const select = el("select")
-  for (let y = current; y >= 1900; y--) select.add(new Option(String(y), String(y), false, y === year))
+  for (let y = current; y >= 1980; y--) select.add(new Option(String(y), String(y), false, y === year))
   select.onchange = () => {
     year = Number(select.value)
-    footer.textContent = site + ", " + year
   }
   const form = el(
     "form",
@@ -114,7 +113,6 @@ function start(error = "", hue = 52, years: Recap["years"] = []) {
     el("h1", "logo", site),
     shapes(),
     p("Your year in anime and manga.", "lead"),
-    p("All four seasons of it.", "lead"),
     push(),
     form,
     p("Free, no login. Your list needs to be public. This browser remembers your last username.", "small"),
@@ -122,7 +120,7 @@ function start(error = "", hue = 52, years: Recap["years"] = []) {
   for (const y of years)
     form.append(
       button(
-        y.year + ", " + y.count + " titles",
+        y.year + ", " + count(y.count, "title"),
         () => {
           year = y.year
           void load()
@@ -140,15 +138,8 @@ function loading(progress: Progress) {
   label.setAttribute("role", "status")
   let point = 0
   if (progress.step === "history") {
-    label.textContent =
-      "Found " +
-      progress.entries +
-      " entries. Reading your activity now. " +
-      progress.done +
-      " of " +
-      progress.total +
-      "."
-    point = Math.min(7, Math.floor((progress.done / Math.max(1, progress.total)) * 7))
+    label.textContent = "Checking the dates of " + count(progress.entries, "title") + "."
+    point = 4
   } else if (waiting) {
     const tick = () => {
       const seconds = Math.ceil((progress.until - Date.now()) / 1000)
@@ -158,8 +149,8 @@ function loading(progress: Progress) {
       }
       label.textContent =
         "It allows a set number of requests per minute. We’ll carry on in " +
-        seconds +
-        " seconds, from where we stopped."
+        count(seconds, "second") +
+        ", from where we stopped."
     }
     timer = window.setInterval(tick, 1000)
     tick()
@@ -190,13 +181,6 @@ async function load() {
       onProgress: (progress) => {
         if (!signal.aborted && !recap) loading(progress)
       },
-      onUpdate: (r) => {
-        if (signal.aborted || !recap) return
-        const id = recap.cards[index].id
-        recap = r
-        index = r.cards.findIndex((c) => c.id === id)
-        if (!picking) controls(stage.lastElementChild as HTMLElement)
-      },
     })
     if (!signal.aborted) begin(result)
   } catch (e) {
@@ -226,13 +210,43 @@ function begin(r: Recap) {
   name = r.name
   year = r.year
   index = 0
+  asked = false
   show()
+  void japanese()
+}
+// The rest costs several requests, so it waits until someone is actually reading.
+function more() {
+  const { signal } = controller ?? {}
+  if (asked) return
+  asked = true
+  void recap?.more?.((r) => {
+    if (signal?.aborted || !recap) return
+    const old = recap.cards,
+      { id } = old[index]
+    recap = r
+    const at = r.cards.findIndex((c) => c.id === id)
+    index = at < 0 ? Math.min(index, r.cards.length - 1) : at
+    // Themes arriving late are an addition, not a correction.
+    const same = (id: Card["id"]) => {
+      const [a, b] = [old, r.cards].map((cards) =>
+        JSON.stringify(cards.find((c) => c.id === id), (key, value) => (key === "tropes" ? undefined : value)),
+      )
+      return a === b
+    }
+    for (const c of old) if (!same(c.id)) answers.forget(c.id)
+    if (picking) return
+    if (same(id)) controls(stage.lastElementChild as HTMLElement)
+    else show()
+  })
 }
 function go(i: number) {
   if (!recap || picking || i < 0 || i >= recap.cards.length || i === index) return
   const direction = i - index
-  if (direction > 0 && stage.querySelector("section:last-child.question"))
+  more()
+  if (direction > 0 && stage.querySelector("section:last-child.question")) {
     answers.results.set(recap.cards[index].id, "")
+    return show()
+  }
   index = i
   show(direction)
 }
@@ -267,6 +281,7 @@ function show(direction = 0) {
     focus(body)
     return
   }
+  if (c.id === "notes") void handwriting()
   if (c.id === "share") share(body, c.summary, hue)
   else
     renderCard(
@@ -297,11 +312,13 @@ function show(direction = 0) {
   preload(recap!.cards[index + 1])
 }
 function preload(card?: Card) {
-  if (!card) return
+  if (!card || card.id === "voice") return
   const covers =
     card.id === "seasons"
-      ? Object.values(card.seasons).flatMap((shows) => shows.slice(0, 12).map((a) => small(a.cover)))
-      : Array.from(JSON.stringify(card).matchAll(/"cover":"(https:[^"]+)"/g), (m) => m[1])
+      ? Object.values(card.seasons).flatMap((shows) => shows.slice(0, 4).map((a) => small(a.cover)))
+      : card.id === "next" || card.id === "dropped"
+        ? card.shows.map((a) => small(a.cover))
+        : Array.from(JSON.stringify(card).matchAll(/"cover":"(https:[^"]+)"/g), (m) => m[1])
   for (const src of covers) {
     if (!src) continue
     const image = new Image()
@@ -312,7 +329,7 @@ function preload(card?: Card) {
 function choose(notes: Note[]) {
   picking = true
   const { body } = screen(95, "picker")
-  let selected = note ?? notes[0]
+  let selected = notes.find((n) => n.text === note?.text) ?? notes[0]
   body.append(heading("Pick one note to add"))
   const choices = notes.map((n) => {
     const b = button(
@@ -323,7 +340,7 @@ function choose(notes: Note[]) {
       },
       "pick",
     )
-    b.append(p(n.text, "hand"), p(n.anime.title, "small"))
+    b.append(p(n.text, "hand long"), p(n.anime.title, "small"))
     return b
   })
   function mark() {

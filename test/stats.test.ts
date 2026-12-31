@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import media from "../src/lib/demo-media.json"
-import { buildRecap, realNote, type Activity, type Entry } from "../src/lib/stats"
+import { buildRecap, needsHistory, realNote, type Activity, type Entry } from "../src/lib/stats"
 import type { Card } from "../src/lib/types"
 
 const year = 2026
@@ -96,18 +96,15 @@ test("20 titles completed on one day are an import and stay out of the year", ()
   expect(result([entry(1), ...imported(19)])("damage")?.total).toBe(20)
 })
 
-test("dub markers, cast tags and impossible days are left out", () => {
+test("dub markers and impossible days are left out", () => {
   expect(realNote("(J)")).toBe(false)
   expect(realNote("meh")).toBe(true)
-  const tag = (name: string) => ({name, rank:90, isAdult:false, isMediaSpoiler:false, isGeneralSpoiler:false})
-  const shows = [1,2,3,4,5].map(id => {
+  const shows = [1,2].map(id => {
     const e = entry(id)
-    e.media.tags = [tag("Male Protagonist"), tag("Heterosexual"), tag("Found Family")]
     Object.assign(e.media, {duration:24, episodes:60})
     return e
   })
   const get = result(shows, [activity(1,"1 - 41"), activity(2,"1 - 7",day + 86400)])
-  expect(get("type")?.tropes.map(t => t.name)).toEqual(["Found Family"])
   expect(get("binge")?.episodes).toBe(7)
 })
 
@@ -173,4 +170,33 @@ test("an adult title is never the oldest anime or the binge title", () => {
   const get = result([adult,...[2,3,4,5].map(i=>entry(i))],[activity(1,"1 - 12"),activity(2,"1 - 3")])
   expect(get("digging")?.oldest.id).not.toBe(1)
   expect(get("binge")).toMatchObject({episodes:15,top:{anime:{id:2},episodes:3}})
+})
+
+test("dates settle most entries without the activity log", () => {
+  const start = Date.UTC(year,0,1)/1000, end = Date.UTC(year+1,0,1)/1000
+  const asks = (patch: Partial<Entry>, episodes = 26) => {
+    const e = entry(1,patch)
+    return needsHistory({...e,media:{...e.media,episodes}},year,start,end)
+  }
+  const watching = {status:"CURRENT",completedAt:{}}
+  expect(asks({})).toBe(false)
+  expect(asks({startedAt:{}})).toBe(false)
+  expect(asks(watching)).toBe(false)
+  expect(asks({startedAt:{year:2025}},1)).toBe(false)
+  expect(asks({startedAt:{year:2025},completedAt:{year:2025},updatedAt:start-1})).toBe(false)
+  expect(asks({startedAt:{year:2025}})).toBe(true)
+  expect(asks({...watching,startedAt:{}})).toBe(true)
+  expect(asks({...watching,startedAt:{year:2025}})).toBe(true)
+  expect(asks({...watching,updatedAt:end})).toBe(true)
+  expect(asks({status:"REPEATING"})).toBe(true)
+})
+
+test("unknown episode counts are flagged instead of shown as exact", () => {
+  expect(result([entry(1)])("damage")?.partial).toBe(false)
+  expect(result([entry(1),entry(2,{startedAt:{year:2025}})])("damage")).toMatchObject({partial:true,episodes:26})
+})
+
+test("a show finished later is still in progress at the end of an earlier year", () => {
+  const e = entry(1,{startedAt:{year},completedAt:{year:2027},updatedAt:Date.UTC(2027,1,1)/1000})
+  expect(result([e],[activity(1,"1 - 4")])("next")?.shows[0]).toMatchObject({progress:4,totalEpisodes:26})
 })

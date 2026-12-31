@@ -30,31 +30,35 @@ function animeOnly(send: (...args:any[])=>Promise<Response>) {
   })
 }
 
-test("only ambiguous entries need history, background adds binge without changing other cards", async () => {
-  vi.useFakeTimers()
+test("only ambiguous entries hold up the story, and the rest waits for more()", async () => {
   const send = vi.fn(async (_url, {body}) => {
-    const {variables:v} = JSON.parse(body)
+    const {variables:v,query} = JSON.parse(body)
     if (v.chunk) {
       const entries = v.chunk === 1 ? [anime] : [{...anime, media:{...anime.media,id:2},
         status:"COMPLETED",startedAt:{year:2026},completedAt:{year:2026}}]
       return json({MediaListCollection:{user,lists:[{entries}],hasNextChunk:v.chunk===1}})
     }
-    const activities = [{media:{id:1},createdAt:time,status:"watched episode",progress:v.page===1?"1 - 4":"5 - 10"}]
-    return json({Page:{pageInfo:{lastPage:2,hasNextPage:v.page===1},activities}})
+    if (query.includes("query Cast")) return json({Page:{media:[]}})
+    const activities = v.page===1 ? [{media:{id:1},createdAt:time,status:"watched episode",progress:"5 - 10"},
+      {media:{id:1},createdAt:time-86400*40,status:"dropped",progress:null}]
+      : [{media:{id:1},createdAt:time,status:"watched episode",progress:"1 - 4"}]
+    return json({Page:{pageInfo:{hasNextPage:v.page===1},activities}})
   })
   animeOnly(send)
-  const onUpdate = vi.fn()
-  const recap = await loadRecap("Demo",2026,{onUpdate})
-  expect(send).toHaveBeenCalledTimes(5)
+  const recap = await loadRecap("Demo",2026)
+  // Two list chunks and two history pages. No page is asked for past the end.
+  expect(send).toHaveBeenCalledTimes(4)
   expect(JSON.parse(send.mock.calls[2][1].body).variables.ids).toEqual([1])
   expect(recap.cards.find(c=>c.id==="damage")).toMatchObject({total:2,episodes:36})
   expect(recap.cards.some(c=>c.id==="binge")).toBe(false)
-  expect(onUpdate).not.toHaveBeenCalled()
-  await vi.runAllTimersAsync()
-  expect(send).toHaveBeenCalledTimes(9)
+  const onUpdate = vi.fn()
+  await recap.more!(onUpdate)
+  // Two shows cannot share a voice actor three times, so the cast is not requested.
+  expect(send).toHaveBeenCalledTimes(6)
+  expect(JSON.parse(send.mock.calls[4][1].body).variables.ids).toEqual([1,2])
   expect(onUpdate.mock.calls[0][0].cards).toEqual([...recap.cards.slice(0,2),expect.objectContaining({id:"binge",episodes:10}),...recap.cards.slice(2)])
-  await loadRecap("DEMO",2026,{})
-  expect(send).toHaveBeenCalledTimes(9)
+  await (await loadRecap("DEMO",2026)).more!(onUpdate)
+  expect(send).toHaveBeenCalledTimes(6)
 })
 
 test("private, offline and empty years are distinguished", async () => {
@@ -69,16 +73,20 @@ test("private, offline and empty years are distinguished", async () => {
   await expect(loadRecap("empty",2026)).rejects.toMatchObject({error:{kind:"empty-year",year:2026,years:[{year:2021,count:1}]}})
 })
 
-test("incomplete full history is skipped before requesting excessive pages", async () => {
-  vi.useFakeTimers()
-  const send = vi.fn().mockResolvedValueOnce(json({MediaListCollection:{user:{...user,id:555},hasNextChunk:false,lists:[{entries:[
-    {...anime,startedAt:{year:2026},completedAt:{year:2026},status:"COMPLETED"},
-  ]}]}})).mockImplementation(async () => json({Page:{activities:[],pageInfo:{hasNextPage:true,lastPage:14}}}))
+test.each([["evenly spread",8,86400*3],["too dense to ever fit",1,3600]])("a %s log stops after %i pages without a binge", async (_name,pages,gap) => {
+  const finish = {...anime,startedAt:{year:2026},completedAt:{year:2026},status:"COMPLETED"}
+  const send = vi.fn(async (_url,{body}) => {
+    const {variables:v} = JSON.parse(body)
+    if (v.chunk) return json({MediaListCollection:{user:{...user,id:555},hasNextChunk:false,lists:[{entries:[finish]}]}})
+    const activities = [0,gap*20].map(ago => ({media:{id:1},createdAt:time-ago,status:"watched episode",progress:"1"}))
+    return json({Page:{activities,pageInfo:{hasNextPage:true}}})
+  })
   animeOnly(send)
+  const recap = await loadRecap("Large",2026)
+  expect(send).toHaveBeenCalledTimes(1)
   const onUpdate = vi.fn()
-  await loadRecap("Large",2026,{onUpdate})
-  await vi.runAllTimersAsync()
-  expect(send).toHaveBeenCalledTimes(13)
+  await recap.more!(onUpdate)
+  expect(send).toHaveBeenCalledTimes(1+Number(pages))
   expect(onUpdate).not.toHaveBeenCalled()
 })
 
@@ -99,28 +107,28 @@ test("the oldest timestamp across lists stops pagination and cached chunks work 
   expect(send.mock.calls.filter(call => JSON.parse(call[1].body).variables.chunk)).toHaveLength(1)
 })
 
-test("placeholder lastPage cannot hide a complete background binge", async () => {
-  vi.useFakeTimers()
+test("a short first pass is corrected from the complete log", async () => {
+  const shows = [1,2].map(id => ({...anime,media:{...anime.media,id}}))
   const send = vi.fn(async (_url,{body}) => {
     const {variables:v} = JSON.parse(body)
-    if (v.chunk) return json({MediaListCollection:{user:{...user,id:901},hasNextChunk:false,lists:[{entries:[
-      {...anime,startedAt:{year:2026},completedAt:{year:2026},status:"COMPLETED"},
-    ]}]}})
-    const activities = v.page === 2 ? [{media:{id:1},createdAt:time,status:"watched episode",progress:"1 - 8"}] : []
-    return json({Page:{pageInfo:{lastPage:100,total:5000,hasNextPage:v.page<2},activities}})
+    if (v.chunk) return json({MediaListCollection:{user:{...user,id:901},hasNextChunk:false,lists:[{entries:shows}]}})
+    const activities = [0,86400*19].map(ago => ({media:{id:v.page===5?2:1},createdAt:time-v.page*86400*20-ago,
+      status:"watched episode",progress:v.page===5?"1 - 9":String(v.page)}))
+    return json({Page:{pageInfo:{hasNextPage:v.page<5},activities}})
   })
   animeOnly(send)
+  const recap = await loadRecap("Corrected",2026)
+  expect(recap.cards.find(c=>c.id==="damage")).toMatchObject({total:1,episodes:3})
   const onUpdate = vi.fn()
-  await loadRecap("Placeholder",2026,{onUpdate})
-  await vi.runAllTimersAsync()
-  expect(onUpdate).toHaveBeenCalledOnce()
-  expect(onUpdate.mock.calls[0][0].cards).toContainEqual(expect.objectContaining({id:"binge",episodes:8}))
-  expect(send.mock.calls.length).toBeLessThanOrEqual(5)
+  await recap.more!(onUpdate)
+  const {cards} = onUpdate.mock.calls[0][0]
+  expect(cards.find((c:any)=>c.id==="damage")).toMatchObject({total:2,episodes:13})
+  expect(cards).toContainEqual(expect.objectContaining({id:"binge",episodes:9}))
 })
 
 test("foreground stops at three newest pages and keeps list-based episode estimates", async () => {
   const entries = [
-    {...anime,completedAt:{year:2026},status:"COMPLETED"},
+    {...anime,startedAt:{year:2025},completedAt:{year:2026},status:"COMPLETED"},
     {...anime,media:{...anime.media,id:2},startedAt:{year:2026}},
     {...anime,media:{...anime.media,id:3}},
   ]
@@ -137,8 +145,8 @@ test("foreground stops at three newest pages and keeps list-based episode estima
   const query = JSON.parse(send.mock.calls[1][1].body).query
   expect(query).toContain("ID_DESC")
   expect(query).not.toContain("lastPage")
-  expect(recap.cards.find(c=>c.id==="damage")).toMatchObject({total:3,episodes:39})
-  expect(onProgress).toHaveBeenLastCalledWith({step:"history",entries:3,done:3,total:4})
+  expect(recap.cards.find(c=>c.id==="damage")).toMatchObject({total:3,episodes:16})
+  expect(onProgress).toHaveBeenLastCalledWith({step:"history",entries:2})
 })
 
 test.each([["API switched off","offline"],["This user is private","not-found"]])("403 for %s", async (message,kind) => {
@@ -155,7 +163,9 @@ const book = {...finished,media:{...finished.media,format:"NOVEL",chapters:45,vo
 test.each(["anime","manga","neither","failed-manga"])("two list requests for %s", async mode => {
   const send = vi.fn(async (_url,{body}) => {
     const {variables,query} = JSON.parse(body)
-    expect(query).toContain("favourites")
+    expect(query).not.toContain("tags")
+    // Favourites hold up to 625 ids, so only one request asks for them.
+    expect(variables.favourites).toBe(variables.type==="ANIME")
     if (variables.type==="MANGA") {
       if (mode==="failed-manga") throw new Error("offline")
       return collection(mode==="manga"?[book]:[])
@@ -173,8 +183,7 @@ test.each(["anime","manga","neither","failed-manga"])("two list requests for %s"
   expect(send).toHaveBeenCalledTimes(2)
 })
 
-test.each([4,301])("background retains binge and limits cast requests for %i shows", async count => {
-  vi.useFakeTimers()
+test.each([4,201])("more() adds the voice actor and themes for %i shows", async count => {
   const entries = Array.from({length:count},(_,i) => ({
     ...finished,media:{...finished.media,id:i+1,isAdult:i===3 && count===4},
   }))
@@ -183,6 +192,7 @@ test.each([4,301])("background retains binge and limits cast requests for %i sho
     const {variables:v,query} = JSON.parse(body)
     if (v.type) return collection(v.type==="MANGA"?[]:entries)
     if (query.includes("query Cast")) {
+      expect(query).toContain("tags")
       return json({Page:{media:v.ids.map((id:number)=>({id,characters:{edges:[
         {role:"MAIN",node:person,voiceActors:[person]},
       ]}}))}})
@@ -192,32 +202,34 @@ test.each([4,301])("background retains binge and limits cast requests for %i sho
     ]}})
   })
   vi.stubGlobal("fetch",send)
-  const onUpdate = vi.fn()
-  const recap = await loadRecap("Cast",2026,{onUpdate})
+  const recap = await loadRecap("Cast",2026)
   expect(send).toHaveBeenCalledTimes(2)
-  await vi.runAllTimersAsync()
-  expect(onUpdate).toHaveBeenCalledTimes(count===4?2:1)
+  const onUpdate = vi.fn()
+  await recap.more!(onUpdate)
+  const last = onUpdate.mock.calls.at(-1)![0].cards
+  expect(last).toContainEqual(expect.objectContaining({id:"binge"}))
   expect(send).toHaveBeenCalledTimes(count===4?4:3)
-  const first = onUpdate.mock.calls[0][0]
-  expect(first.cards).toContainEqual(expect.objectContaining({id:"binge"}))
-  if (count===4) {
-    expect(JSON.parse(send.mock.calls[3][1].body).variables.ids).toEqual([1,2,3])
-    const second = onUpdate.mock.calls[1][0]
-    expect(second.cards).toEqual(expect.arrayContaining([...first.cards,expect.objectContaining({id:"voice"})]))
-    expect(second.cards.length).toBe(recap.cards.length+2)
-  }
+  expect(last.some((c:any)=>c.id==="voice")).toBe(count===4)
+  if (count===4) expect(send.mock.calls.map(c=>JSON.parse(c[1].body)).find(b=>b.query.includes("query Cast")).variables.ids).toEqual([1,2,3])
+  expect(last.length).toBe(recap.cards.length+(count===4?2:1))
 })
 
-test("full history leaves the show filter out, because AniList rejects a null one", async () => {
-  vi.useFakeTimers()
-  const send = vi.fn(async (_url: string, {body}: {body: string}) => JSON.parse(body).variables.chunk
-    ? json({MediaListCollection:{user:{...user,id:777},hasNextChunk:false,lists:[{entries:[
-        {...anime,status:"COMPLETED",startedAt:{year:2026},completedAt:{year:2026}}]}]}})
-    : json({Page:{activities:[],pageInfo:{hasNextPage:false}}}))
-  vi.stubGlobal("fetch",send)
-  await loadRecap("Filterless",2026,{onUpdate:vi.fn()})
-  await vi.runAllTimersAsync()
-  const history = send.mock.calls.map(call => JSON.parse(call[1].body).variables).filter(v => v.after)
-  expect(history).toHaveLength(1)
-  expect(history[0]).not.toHaveProperty("ids")
+
+test("the cast is asked for with the titles a complete log adds", async () => {
+  const shows = [1,2,3].map(id => ({...anime,media:{...anime.media,id}}))
+  const person = {id:5,name:{userPreferred:"Actor"},image:{large:"image"}}
+  const send = vi.fn(async (_url,{body}) => {
+    const {variables:v,query} = JSON.parse(body)
+    if (v.chunk) return json({MediaListCollection:{user:{...user,id:902},hasNextChunk:false,lists:[{entries:shows}]}})
+    if (query.includes("query Cast")) return json({Page:{media:v.ids.map((id:number)=>({id,characters:{edges:[
+      {role:"MAIN",node:person,voiceActors:[person]}]}}))}})
+    const activities = [0,86400*19].map((ago,i) => ({media:{id:v.page===4?3:i+1},createdAt:time-v.page*86400*20-ago,
+      status:"watched episode",progress:String(v.page)}))
+    return json({Page:{pageInfo:{hasNextPage:v.page<4},activities}})
+  })
+  animeOnly(send)
+  const recap = await loadRecap("Late cast",2026)
+  const onUpdate = vi.fn()
+  await recap.more!(onUpdate)
+  expect(onUpdate.mock.calls.at(-1)![0].cards.find((c:any)=>c.id==="voice")).toMatchObject({shows:3})
 })

@@ -121,13 +121,14 @@ function featured(c: Card) {
   }
 }
 export function tones(cards: Card[]) {
-  let prev = -500
+  // Each card differs from the few before it, so a red-heavy year does not keep coming back to red.
+  const used: number[] = []
   return cards.map((c) => {
-    let h = hue(featured(c)?.color) ?? fallback[c.id]
-    const close = () => Math.abs(h - prev) < 40 || (prev >= 0 && Math.abs(h - prev) > 320)
-    if (close()) h = fallback[c.id]
-    if (close()) h = (h + 80) % 360
-    prev = h
+    const own = hue(featured(c)?.color) ?? fallback[c.id]
+    const near = (h: number, n: number) => used.slice(-n).some((u) => Math.min(Math.abs(h - u), 360 - Math.abs(h - u)) < 40)
+    const options = [own, fallback[c.id], (own + 80) % 360, (own + 160) % 360, (own + 240) % 360]
+    const h = [4, 3, 2, 1].map((n) => options.find((o) => !near(o, n))).find((o) => o !== undefined) ?? own
+    used.push(h)
     return h
   })
 }

@@ -23,3 +23,9 @@ test("untrusted and malformed fragments fail closed", () => {
       {top:[{...summary.top[0],color:"url(bad)"}]},
     ].map(fields=>fragment({...summary,...fields}))]) expect(decodeSummary(hash)).toBeNull()
 })
+
+test("a link can hold a top three that is mostly manga", () => {
+  const mixed = {...summary, total:1, manga:{total:2,chapters:20,partial:false}}
+  expect(decodeSummary(encodeSummary(mixed))).toEqual(mixed)
+  expect(() => encodeSummary({...summary, total:1, manga:undefined})).toThrow()
+})

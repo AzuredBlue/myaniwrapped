@@ -1,6 +1,7 @@
 import type { Card, Summary, Note } from "../lib/types"
-import { site, el, popup, p, desktop, count } from "./dom"
+import { site, el, popup, p, desktop, count, number } from "./dom"
 
+import { handwriting, japanese } from "./fonts"
 import { points, primary, type Shape } from "./theme"
 const display = '"Google Sans Flex Variable","Zen Kaku Gothic New"',
   read = display,
@@ -87,21 +88,29 @@ function frame(hue: number) {
   return { canvas, rect, text, art, shape }
 }
 
-async function fonts(chars: string) {
+async function fonts(chars: string, note = "") {
+  await japanese()
+
   await Promise.allSettled([
+    ...(note ? [handwriting().then(() => document.fonts.load("600 48px " + hand, note))] : []),
     document.fonts.load("800 64px " + display, chars),
     document.fonts.load("700 56px " + read, chars),
-    document.fonts.load("600 48px " + hand, chars),
   ])
 }
+
+const least = (partial?: boolean) => (partial ? "at least " : "")
 
 export function summaryImage(s: Summary, hue: number, note?: Note) {
   const { canvas, text, art, shape } = frame(hue)
   const lines = [
     s.kind === "manga"
-      ? s.total + " manga, at least " + count(s.episodes, "chapter")
-      : s.total + " anime, about " + count(s.hours, "hour"),
+      ? number(s.total) + " manga, " + least(s.partial) + count(s.episodes, "chapter")
+      : number(s.total) + " anime, about " + count(s.hours, "hour"),
   ]
+  // Whichever list is larger leads the image.
+  const reader = !!s.manga && s.manga.total > s.total
+  if (s.manga)
+    lines[reader ? "unshift" : "push"](number(s.manga.total) + " manga, " + least(s.manga.partial) + count(s.manga.chapters, "chapter"))
   if (s.genre || s.season)
     lines.push(
       [
@@ -119,11 +128,11 @@ export function summaryImage(s: Summary, hue: number, note?: Note) {
   canvas.setAttribute("role", "img")
   canvas.setAttribute("aria-label", [label, ...s.top.map((a) => a.title), ...lines, note?.text].join(". "))
   const ready = Promise.all([
-    fonts([label, ...lines, note?.text, note?.anime.title, site, ...s.top.map((a) => a.title)].join(" ")),
+    fonts([label, ...lines, note?.anime.title, site, ...s.top.map((a) => a.title)].join(" "), note?.text),
     Promise.all(s.top.map((a) => load(a.cover))),
   ]).then(([, images]) => {
     shape("cookie", note ? 320 : 260, note ? 225 : 205, note ? 440 : 560, primary(hue))
-    if (!s.top.length) text(String(s.total), note ? 445 : 485, 132, display, 540, 380, 1, "white")
+    if (!s.top.length) text(String(reader ? s.manga!.total : s.total), note ? 445 : 485, 132, display, 540, 380, 1, "white")
     text(label, 142, label.length > 17 ? 60 : 76, display, 540, 990, 2)
     const w = note ? 240 : 304
     s.top.forEach((a, i) =>
@@ -132,12 +141,12 @@ export function summaryImage(s: Summary, hue: number, note?: Note) {
     lines.forEach((line, i) =>
       text(
         line,
-        (note ? 703 : 835) + i * (note ? 80 : 117),
-        i ? 52 : line.length > 29 ? 49 : 62,
+        (note ? 703 : 835) + i * (note ? 80 : lines.length > 3 ? 92 : 117),
+        i > (s.manga ? 1 : 0) ? 52 : line.length > 29 ? 49 : 62,
         read,
         540,
         985,
-        i === 2 ? 2 : 1,
+        i === lines.length - 1 && lines.length < 4 ? 2 : 1,
       ),
     )
     if (note) {
@@ -180,7 +189,7 @@ export function fightImage(
         text(String(score), y + 232, 124, display, x, 274, 1, ink)
         text(label, y + 318, 44, read, x, 270, 1, ink)
       }
-      text(Math.abs(gap) + (gap > 0 ? " above" : " below") + " everyone", y + 409, 48, read, 680, 615, 1, ink)
+      text(Math.abs(gap) + (gap > 0 ? " above" : " below") + " average", y + 409, 48, read, 680, 615, 1, ink)
     })
     const line = stance == null ? name : name + (stance ? " stands by it" : " is having second thoughts")
     text(line, 1247, 38, read, 540, 990, 2)

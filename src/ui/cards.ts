@@ -1,7 +1,7 @@
 import type { Answers } from "./questions"
 import { extras } from "./extras"
 import type { Card, Anime, Note } from "../lib/types"
-import { box, p, heading, el, cover, push, title, button, count, small } from "./dom"
+import { popup, box, p, heading, el, cover, push, title, button, count, number } from "./dom"
 import { fightImage, save } from "./images"
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
@@ -18,9 +18,9 @@ function featured(a: Anime, kind: Shape) {
   return box("featured", shape(kind), cover(a))
 }
 function hero(n: number, label: string, kind: Shape) {
-  const number = el("strong", "total", String(n))
-  number.style.setProperty("--digits", String(number.textContent!.length))
-  return box("hero", shape(kind), box("num", number, label))
+  const total = el("strong", "total", number(n))
+  total.style.setProperty("--digits", String(total.textContent!.length))
+  return box("hero", shape(kind), box("num", total, label))
 }
 export function notesView(notes: Note[]) {
   const content: HTMLElement[] = []
@@ -32,14 +32,23 @@ export function notesView(notes: Note[]) {
     const h = heading({ better: "for the better…", worse: "or the worse…", rest: "and the rest…" }[side])
     h.className = side
     section.append(h)
-    for (const { anime: a, text } of group)
+    for (const { anime: a, text } of group) {
+      const words = p(text, "hand")
+      const long = text.length > 220 || text.split("\n").length > 5
+      if (long) words.classList.add("long")
       section.append(
         box(
           "nt " + side,
           cover(a),
-          box("", p(text, "hand"), title(a), p(a.score ? "You gave it " + a.score : "Unscored", "small")),
+          box(
+            "",
+            words,
+            ...(long ? [button("Read it all", () => popup(p(text, "hand whole")), "more")] : []),
+            title(a), p(a.score ? "You gave it " + a.score : "Unscored", "small"),
+          ),
         ),
       )
+    }
   }
   return content
 }
@@ -56,7 +65,7 @@ function fightRow(a: Anime) {
       box(
         "result",
         box("scores", score("you", a.score!), score("everyone", a.meanScore!)),
-        p(Math.abs(gap) + (gap > 0 ? " above" : " below") + " everyone", "delta"),
+        p(Math.abs(gap) + (gap > 0 ? " above" : " below") + " average", "delta"),
       ),
     ),
   )
@@ -87,7 +96,7 @@ export function renderCard(
         h1,
         p(
           "Everything you " +
-            verb +
+            (c.mixed ? "watched and read" : verb) +
             ", whenever it came out." +
             (c.undated
               ? " " + c.undated + " undated " + kind + " " + (c.undated === 1 ? "is" : "are") + " left out."
@@ -112,29 +121,32 @@ export function renderCard(
       add(
         groups,
         box("fm", ...c.formats.map((f) => box("", el("strong", "", String(f.count)), f.key))),
-        p(
-          manga
-            ? (c.partial ? "At least " : "") +
-                count(c.episodes, "chapter") +
-                (c.volumes ? ", " + count(c.volumes, "volume") : "")
-            : count(c.episodes, "episode") + ", about " + count(c.hours, "hour"),
-          "lead",
-        ),
       )
+      if (c.episodes)
+        add(
+          p(
+            (c.partial ? "At least " : "") +
+              count(c.episodes, unit) +
+              (manga
+                ? c.volumes
+                  ? ", " + count(c.volumes, "volume")
+                  : ""
+                : c.hours
+                  ? ", about " + count(c.hours, "hour")
+                  : "") +
+              ".",
+            "lead",
+          ),
+        )
       break
     }
     case "seasons":
       add(heading(c.best ? cap(c.best) + " was your season" : "You kept a steady pace"))
       for (const [season, shows] of Object.entries(c.seasons)) {
         const row = box("season")
-        const pile = shows.slice(0, 12)
-        pile.forEach((a, i) => {
-          const art = cover({ ...a, cover: small(a.cover) })
-          art.style.setProperty("--position", String(i / Math.max(1, pile.length - 1)))
-          art.style.left =
-            "min(" + i * 61 + "px, (100% - var(--poster)) * " + i / Math.max(1, pile.length - 1) + ")"
-          row.append(art)
-        })
+        const fit = shows.length > 4 ? 3 : 4
+        row.append(...shows.slice(0, fit).map((a) => cover(a, true)))
+        if (shows.length > fit) row.append(box("rest", "+" + (shows.length - fit)))
         add(
           box(
             "cour" + (c.best === season ? " best" : ""),
@@ -149,12 +161,13 @@ export function renderCard(
             dateText(new Date(year, c.bestMonth.month - 1, 1), { month: "long" }) +
               " alone: " +
               c.bestMonth.count +
+              (c.kind === "manga" ? " manga" : "") +
               " finished.",
           ),
         )
       break
     case "type":
-      add(heading("You had a type"))
+      add(heading("You had a type"), p("Out of " + number(c.total) + " " + c.kind + ".", "small"))
       for (const g of c.genres) {
         const bar = box("pill")
         bar.style.width = (g.count / c.genres[0].count) * 100 + "%"
@@ -164,10 +177,9 @@ export function renderCard(
           el("b", "", g.name),
           el("span", "", String(g.count)),
         )
-        row.setAttribute("aria-label", g.name + ", " + g.count + " of " + c.total)
         add(row)
       }
-      if (c.tropes?.length) add(box("tropes", ...c.tropes.map((t) => el("span", "", t.name + " " + t.count))))
+      if (c.tropes.length) add(box("tropes", p("Common themes", "small"), ...c.tropes.map((t) => el("span", "", t.name + " " + t.count))))
       break
     case "studios":
     case "haul":
@@ -217,7 +229,12 @@ export function renderCard(
       )
       const day = dateText(new Date(c.date + "T12:00:00"), { weekday: "long", month: "long", day: "numeric" })
       const top = c.top
-      add(p(day + ". " + top.episodes + " episodes of " + top.anime.title + ".", "lead"))
+      add(
+        p(
+          day + ". " + (top.episodes === c.episodes ? "All " : count(top.episodes, "episode") + " of ") + top.anime.title + ".",
+          "lead",
+        ),
+      )
       break
     }
     case "gem": {
@@ -230,11 +247,8 @@ export function renderCard(
           "You gave it " +
             a.score +
             ". Only " +
-            a.popularity!.toLocaleString("en-US") +
-            " people have it on their list." +
-            (c.mostPopular
-              ? " " + c.mostPopular.title + " has " + c.mostPopular.popularity?.toLocaleString("en-US") + "."
-              : ""),
+            number(a.popularity!) +
+            " people have it on their list.",
         ),
       )
       break
@@ -270,7 +284,7 @@ export function renderCard(
       add(
         heading(
           dropped
-            ? "It’s not you. It’s " + unit + " " + c.shows[0].progress + "."
+            ? "It’s not you. It’s " + (c.total === 1 ? "episode " + c.shows[0].progress : "them") + "."
             : c.isCurrentYear
               ? "Next time, in " + (c.year + 1) + "…"
               : "Left for next time",
@@ -278,29 +292,20 @@ export function renderCard(
       )
       if (!dropped && c.isCurrentYear) add(p("You’re still in the middle of these."))
       for (const a of c.shows) {
+        const unit = manga || a.label ? "chapter" : "episode"
         const description = dropped
           ? "stopped at " + unit + " " + a.progress
           : cap(unit) + " " + a.progress + (a.totalEpisodes ? " of " + a.totalEpisodes : "")
-        add(box("dr", cover(a), box("", title(a), p(description), progress(a))))
+        add(box("dr", cover(a, true), box("", title(a), p(description), progress(a))))
       }
       if (dropped) {
         add(p(c.total + " dropped this year. No hard feelings."))
-      } else {
-        const seen = c.shows.reduce((n, a) => n + a.episodesInYear, 0)
-        add(
-          p(
-            count(seen, unit) +
-              " this year" +
-              (c.isCurrentYear ? ", and you aren’t done." : "."),
-            "lead",
-          ),
-        )
       }
       break
     }
     case "notes":
       add(
-        heading("You had things to say for these " + kind + "…"),
+        heading("You had things to say for these " + (c.mixed ? "titles" : kind) + "…"),
         box("covered", ...c.notes.slice(0, 3).map((n) => cover(n.anime))),
         push(),
         button("Reveal my notes", reveal),

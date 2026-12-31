@@ -14,18 +14,18 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test("first probe, only remaining minus two in parallel, no refunds on stale responses", async () => {
+test("both lists probe first, then only remaining minus two in parallel, no refunds on stale responses", async () => {
   vi.useFakeTimers()
   const resolve: ((response: Response) => void)[] = []
   const send = vi.fn(() => new Promise<Response>(ok => resolve.push(ok)))
   const api = new AniList(send)
   const pending = Promise.all([1,2,3,4].map(page => api.request("List",{page})))
-  expect(send).toHaveBeenCalledTimes(1)
+  expect(send).toHaveBeenCalledTimes(2)
   resolve[0](response(4))
+  resolve[1](response(3))
   await vi.advanceTimersByTimeAsync(0)
   expect(send).toHaveBeenCalledTimes(3)
   resolve[2](response(2))
-  resolve[1](response(3))
   await vi.advanceTimersByTimeAsync(60000)
   expect(send).toHaveBeenCalledTimes(3)
   await vi.advanceTimersByTimeAsync(1000)
@@ -51,7 +51,7 @@ test("429 waits for reset plus one second, then repeats the same request", async
   expect(send.mock.calls[0][1].body).toEqual(send.mock.calls[1][1].body)
 })
 
-test("missing headers serialize requests, aborting one consumer keeps shared work alive", async () => {
+test("missing headers serialize requests after the first two, aborting one consumer keeps shared work alive", async () => {
   const resolve: ((response: Response) => void)[] = []
   const send = vi.fn(() => new Promise<Response>(ok => resolve.push(ok)))
   const api = new AniList(send)
@@ -61,12 +61,16 @@ test("missing headers serialize requests, aborting one consumer keeps shared wor
   const other = api.request("Page",{})
   controller.abort()
   await expect(first).rejects.toMatchObject({name:"AbortError"})
-  expect(send).toHaveBeenCalledTimes(1)
+  const last = api.request("Cast",{})
+  expect(send).toHaveBeenCalledTimes(2)
   resolve[0](response())
   await shared
   expect(send).toHaveBeenCalledTimes(2)
   resolve[1](response())
   await other
+  expect(send).toHaveBeenCalledTimes(3)
+  resolve[2](response())
+  await last
 })
 
 test("memory and session cache expire after fifteen minutes", async () => {
@@ -77,6 +81,7 @@ test("memory and session cache expire after fifteen minutes", async () => {
   const api = new AniList(send)
   await api.request("List",{})
   await api.request("List",{})
+  await vi.advanceTimersByTimeAsync(500)
   await new AniList(send).request("List",{})
   expect(send).toHaveBeenCalledTimes(1)
   await vi.advanceTimersByTimeAsync(900000)
@@ -124,14 +129,28 @@ test("background leaves eight requests free and foreground bypasses its quiet wa
   expect(send).toHaveBeenCalledTimes(4)
 })
 
-test("background cannot probe an unknown budget or jump ahead of queued foreground work", async () => {
+test("background waits behind foreground work, and can still run when everything else came from cache", async () => {
   const calls:string[] = []
-  const api = new AniList(async (_url, init) => {
+  const send = async (_url: unknown, init?: RequestInit) => {
     calls.push(JSON.parse(String(init?.body)).query)
     return response(20)
-  })
-  const background = api.request("Cast",{}, {background:true})
-  expect(calls).toEqual([])
-  await Promise.all([api.request("List",{}),api.request("History",{}),background])
-  expect(calls).toEqual(["List","History","Cast"])
+  }
+  const api = new AniList(send as typeof fetch)
+  await Promise.all([api.request("List",{}),api.request("Books",{}),
+    api.request("Cast",{}, {background:true}),api.request("History",{})])
+  expect(calls).toEqual(["List","Books","History","Cast"])
+  // After a reload the lists come from session storage, so nothing has revealed the budget yet.
+  await new AniList(send as typeof fetch).request("Cast",{}, {background:true})
+  expect(calls).toHaveLength(5)
+})
+
+test("the first answer leaves room for the list still under way", async () => {
+  vi.useFakeTimers()
+  const resolve: ((response: Response) => void)[] = []
+  const send = vi.fn(() => new Promise<Response>(ok => resolve.push(ok)))
+  const api = new AniList(send)
+  for (const query of ["List","Books","History"]) void api.request(query,{})
+  resolve[0](response(3))
+  await vi.advanceTimersByTimeAsync(1)
+  expect(send).toHaveBeenCalledTimes(2)
 })

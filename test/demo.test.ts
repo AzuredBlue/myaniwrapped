@@ -3,8 +3,8 @@ import { demoRecap } from "../src/lib/demo"
 
 test("uncapped demo has the complete story", () => {
   expect(demoRecap().cards.map(c => c.id)).toEqual([
-    "opening","damage","seasons","type","studios","digging","binge","haul","faves",
-    "voice","gem","fight","dropped","notes","manga","shelf","next","share",
+    "opening","damage","manga","seasons","type","studios","digging","binge","haul","faves",
+    "voice","gem","fight","dropped","notes","shelf","next","share",
   ])
 })
 
