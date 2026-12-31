@@ -140,7 +140,9 @@ function towers(counts: number[], width: number, height: number, label: number, 
 }
 function seasons(c: Extract<Mine, { id: "seasons" }>, body: HTMLElement) {
   const all = Object.entries(c.seasons) as [Season, Anime[]][]
-  const counts = all.map(([, shows]) => shows.length)
+  // Hidden titles count, but an empty cover would only raise questions.
+  const seen = all.map(([, shows]) => shows.filter((a) => a.id))
+  const counts = seen.map((shows) => shows.length)
   const fit = () => {
     // A card drawn ahead has no size yet, so it takes that of the one on screen.
     const from = body.isConnected ? body : (document.querySelector("section:last-child > .body") ?? body)
@@ -153,9 +155,9 @@ function seasons(c: Extract<Mine, { id: "seasons" }>, body: HTMLElement) {
   }
   const draw = (best: ReturnType<typeof fit>) =>
     vars(box("cols", ...all.map(([season, shows], i) => {
-      const rest = shows.length - best.most
-      const covers = box("pile", ...shows.slice(0, rest > 0 ? best.most - 1 : best.most).map((a) => cover(a, best.size <= 110)))
-      if (rest > 0) covers.append(box("plus", "+" + (rest + 1)))
+      const more = counts[i] > best.most, most = more ? best.most - 1 : best.most
+      const covers = box("pile", ...seen[i].slice(0, most).map((a) => cover(a, best.size <= 110)))
+      if (more) covers.append(box("plus", "+" + (shows.length - most)))
       return vars(pop(box("col" + (c.best === season ? " best" : ""),
         box("which", sticker(signs[season], "", el("b", "", String(shows.length))), el("h3", "", cap(season))),
         covers), i), { each: best.each?.[i] ?? 0 })
