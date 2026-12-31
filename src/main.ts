@@ -4,8 +4,8 @@ import { flip, grow, places, polygon, shape, spring, still, theme, tones, transi
 import "./styles/main.css"
 import "./styles/cards.css"
 import "./styles/shell.css"
-import type { Card, Progress, Recap, Summary } from "./lib/types"
-import { decodeSummary, encodeSummary, loadRecap, RecapFailure } from "./lib/index"
+import type { Card, LoadOptions, Progress, Recap, Summary } from "./lib/types"
+import { decodeSummary, encodeSummary, loadMal, loadRecap, readExports, RecapFailure, type MalList } from "./lib/index"
 import { box, button, cover, el, heading, p, popup, push, site, desktop, count, tips } from "./ui/dom"
 import { renderCard } from "./ui/cards"
 import { first as firstYear, yearField } from "./ui/years"
@@ -24,6 +24,9 @@ let name = "",
   year = usual,
   controller: AbortController | undefined,
   timer: number | undefined
+// Where the list comes from, and the exported one once it is read.
+let mal = false,
+  exported: MalList | undefined
 let recap: Recap | undefined,
   index = 0,
   asked = false
@@ -162,6 +165,35 @@ function reset() {
   recap = undefined
   live.textContent = ""
 }
+/** Takes the files MyAnimeList exports. Lies over its whole field, so files can be dropped on it too. */
+function fileField(reading: (done: Promise<unknown>) => void) {
+  const shown = el("span", "value"),
+    input = el("input")
+  const tell = () => {
+    shown.textContent = exported ? exported.name + ", " + count(exported.anime.length + exported.manga.length, "title") : "Choose files"
+    input.required = !exported
+  }
+  tell()
+  input.type = "file"
+  input.multiple = true
+  input.accept = ".xml,.gz,text/xml,application/gzip"
+  input.onchange = () => {
+    if (!input.files?.length) return
+    reading(readExports(input.files).then((list) => {
+      if (!input.isConnected) return
+      if (!list) return start("That isn’t a MyAnimeList export. Pick the .xml.gz file as you downloaded it.", 25)
+      // The other half may come in a second go.
+      const same = exported?.name === list.name ? exported : undefined
+      exported = {
+        name: list.name,
+        anime: list.anime.length ? list.anime : (same?.anime ?? []),
+        manga: list.manga.length ? list.manga : (same?.manga ?? []),
+      }
+      tell()
+    }))
+  }
+  return el("label", "field file", el("span", "name", "MyAnimeList files"), shown, input)
+}
 function start(error = "", hue = 52, others: Recap["years"] = []) {
   reset()
   history.replaceState(null, "", location.pathname)
@@ -187,7 +219,44 @@ function start(error = "", hue = 52, others: Recap["years"] = []) {
     year = y
     change()
   })
-  const form = el("form", "", box("fields", el("label", "field", el("span", "name", "AniList username"), input), years))
+  const username = el("label", "field", el("span", "name", "AniList username"), input)
+  let ready: Promise<unknown> = Promise.resolve()
+  const files = fileField((done) => (ready = done.then(() => {
+    if (!form.isConnected) return
+    form.querySelector(".error")?.remove()
+    submit.textContent = "Make my recap"
+    from()
+  })))
+  const fields = box("fields", years),
+    help = p("", "small")
+  const page = el("a", "btn alt", "Open MyAnimeList’s export page")
+  page.href = "https://myanimelist.net/panel.php?go=export"
+  page.target = "_blank"
+  page.rel = "noopener"
+  const from = () => {
+    fields.replaceChildren(mal ? files : username, years)
+    // Done its job once the files are here.
+    if (mal && !exported) fields.before(page)
+    else page.remove()
+    help.textContent = mal
+      ? "Export your anime there, and manga too if you read. Only titles with dates count. The files stay on your device."
+      : "Your list needs to be public."
+  }
+  const source = el("fieldset", "source", ...["AniList", "MyAnimeList export"].map((site, i) => {
+    const radio = el("input")
+    radio.type = "radio"
+    radio.name = "source"
+    radio.checked = mal === !!i
+    radio.onchange = () => {
+      mal = !!i
+      form.querySelectorAll(".error,.others").forEach((e) => e.remove())
+      from()
+    }
+    return el("label", "", radio, site)
+  }))
+  source.setAttribute("aria-label", "Where your list is")
+  const form = el("form", "", source, fields)
+  from()
   const submit = el("button", "btn", error ? "Try again" : "Make my recap")
   if (error) {
     const message = p(error, "error")
@@ -198,9 +267,13 @@ function start(error = "", hue = 52, others: Recap["years"] = []) {
     input.setAttribute("aria-invalid", "true")
   }
   form.append(submit)
-  form.onsubmit = (e) => {
+  form.onsubmit = async (e) => {
     e.preventDefault()
-    name = input.value.trim()
+    if (!mal) name = input.value.trim()
+    else {
+      await ready
+      if (!submit.isConnected) return
+    }
     void load(submit)
   }
   body.append(
@@ -209,7 +282,7 @@ function start(error = "", hue = 52, others: Recap["years"] = []) {
     p("Your year in anime and manga.", "lead"),
     push(),
     form,
-    p("Your list needs to be public.", "small"),
+    help,
   )
   if (others.length)
     form.append(
@@ -229,7 +302,7 @@ function start(error = "", hue = 52, others: Recap["years"] = []) {
         }),
       ),
     )
-  if (error) queueMicrotask(() => input.focus())
+  if (error) queueMicrotask(() => (mal ? files.querySelector("input")! : input).focus())
 }
 function loading(progress: Progress, from?: HTMLElement) {
   clearInterval(timer)
@@ -239,7 +312,7 @@ function loading(progress: Progress, from?: HTMLElement) {
     from && { from: from.getBoundingClientRect() },
   )
   const waiting = progress.step === "waiting"
-  const label = p("Reading your AniList entries.")
+  const label = p(mal ? "Looking up your titles on AniList." : "Reading your AniList entries.")
   label.setAttribute("role", "status")
   let point = 0
   if (progress.step === "history") {
@@ -283,12 +356,13 @@ async function load(from?: HTMLElement) {
   const { signal } = (controller = new AbortController())
   loading({ step: "list" }, from)
   try {
-    const result = await loadRecap(name, year, {
+    const options: LoadOptions = {
       signal,
       onProgress: (progress) => {
         if (!signal.aborted && !recap) loading(progress)
       },
-    })
+    }
+    const result = await (mal ? loadMal(exported!, year, options) : loadRecap(name, year, options))
     if (!signal.aborted) begin(result)
   } catch (e) {
     if (signal.aborted) return
@@ -303,7 +377,9 @@ async function load(from?: HTMLElement) {
       start(
         "Nothing watched or read in " +
           year +
-          ". There are no dates or logged activity for that year. Try another year.",
+          (mal
+            ? ". No title in your files starts or ends in that year. Try another year."
+            : ". There are no dates or logged activity for that year. Try another year."),
         235,
         error.years.filter((y) => y.year >= firstYear),
       )
@@ -478,7 +554,7 @@ function share(body: HTMLElement, s: Summary, hue: number, shared = false) {
   body.append(
     button("Save image", () => save(image.ready, String(s.year))),
     copy,
-    button("Another year or username", () => start(), "quiet"),
+    button(mal ? "Another year or list" : "Another year or username", () => start(), "quiet"),
   )
 }
 let touch: Touch | undefined,

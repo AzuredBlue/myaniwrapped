@@ -1,11 +1,13 @@
 import { AniList, NotFound } from "./anilist"
-import { planningQuery, listQuery, activityQuery, mangaActivityQuery, latestMangaQuery, castQuery } from "./queries"
+import { planningQuery, malQuery, malUpcomingQuery, listQuery, activityQuery, mangaActivityQuery, latestMangaQuery, castQuery } from "./queries"
 import { planningCards, buildStory, repeating, needsHistory, place, touched, uniqueEntries, withoutImportDates, type Entry, type Activity } from "./stats"
 import { tropes, voiceCard, type Cast, type Favourites } from "./extras"
+import type { MalEntry, MalList } from "./mal"
 import type { Anime, Recap, RecapError, LoadOptions } from "./types"
 
 export * from "./types"
 export { encodeSummary, decodeSummary } from "./share"
+export { readExports, type MalList } from "./mal"
 
 export class RecapFailure extends Error {
   constructor(public readonly error: RecapError) { super(error.kind) }
@@ -181,5 +183,63 @@ export async function loadRecap(input: string, year: number, options: LoadOption
     signal?.throwIfAborted()
     if (error instanceof RecapFailure) throw error
     throw new RecapFailure({ kind: error instanceof NotFound ? "not-found" : "offline" })
+  }
+}
+
+/** The titles dated in the year, looked up on AniList. Nothing else in an export can be placed in one. */
+async function lookUp(list: MalEntry[], type: "ANIME" | "MANGA", year: number, options: LoadOptions): Promise<Entry[]> {
+  const dated = list.filter(e => e.status !== "PLANNING" && (e.startedAt.year === year || e.completedAt.year === year))
+  const chunks = Array.from({ length: Math.ceil(dated.length / 50) }, (_, i) => dated.slice(i * 50, i * 50 + 50))
+  const pages = await Promise.all(chunks.map(chunk => client.request<{Page:{media:(Entry["media"] & {idMal:number})[]}}>(malQuery,
+    { ids: chunk.map(e => e.id), type, reading: type === "MANGA" }, options)))
+  const media = new Map(pages.flatMap(p => p.Page.media).map(m => [m.idMal, m]))
+  // An export does not say when an entry changed, so only this year's progress is known to be this year's.
+  const updatedAt = Date.now() / 1000
+  return dated.flatMap(({ id, ...e }) => media.has(id) ? [{ ...e, media: media.get(id)!, updatedAt }] : [])
+}
+
+/** The same recap from exported MyAnimeList files. */
+export async function loadMal(list: MalList, year: number, options: LoadOptions = {}): Promise<Recap> {
+  const { signal } = options
+  const settings = { now: Date.now(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, complete: false }
+  try {
+    options.onProgress?.({ step: "list" })
+    const [shows, manga] = await Promise.all([lookUp(list.anime,"ANIME",year,options), lookUp(list.manga,"MANGA",year,options)])
+    signal?.throwIfAborted()
+    const { recap, visible } = buildStory(list.name, year, shows, [], { ...settings, manga })
+    if (!recap.cards.length) {
+      const years = new Map<number, number>()
+      for (const e of [...list.anime,...list.manga]) if (e.status !== "PLANNING")
+        for (const y of new Set([e.startedAt.year,e.completedAt.year])) if (y && y !== year) years.set(y,(years.get(y) ?? 0)+1)
+      throw new RecapFailure({ kind:"empty-year", year,
+        years:Array.from(years,([year,count]) => ({year,count})).sort((a,b) => b.year-a.year) })
+    }
+    if (recap.kind === "anime") recap.more = async onUpdate => {
+      let { cards } = recap
+      const update = (next: Recap["cards"]) => {
+        if (signal?.aborted) return
+        cards = next
+        onUpdate({ ...recap, cards })
+      }
+      const cast = castOf(visible,signal).then(media => {
+        const themes = tropes(visible,media), voice = voiceCard(visible,media)
+        const next = cards.map(c => c.id === "type" && c.kind === "anime" ? { ...c, tropes:themes } : c)
+        if (voice || themes.length) update(voice ? place(next,voice) : next)
+      })
+      const ids = list.anime.filter(e => e.status === "PLANNING").map(e => e.id)
+      const later = ids.length > 0 && year === new Date(settings.now).getFullYear() &&
+        client.request<{Page:{media:Entry["media"][]}}>(malUpcomingQuery,
+          { ids, after:(year+1)*10000, before:(year+2)*10000 }, { signal, background:true }).then(({Page}) => {
+          const planned = Page.media.map((media): Entry => ({ media, status:"PLANNING", progress:0, score:null, notes:null,
+            updatedAt:0, startedAt:{}, completedAt:{} }))
+          const extras = planningCards(planned,[],year,settings.now,settings.timeZone,false)
+          if (extras.length) update(extras.reduce(place,cards))
+        })
+      await Promise.allSettled([cast,later])
+    }
+    return recap
+  } catch (error) {
+    signal?.throwIfAborted()
+    throw error instanceof RecapFailure ? error : new RecapFailure({ kind:"offline" })
   }
 }

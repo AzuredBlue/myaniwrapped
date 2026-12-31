@@ -1,3 +1,15 @@
+const fields = `id title { english romaji } format isAdult genres meanScore status
+          nextAiringEpisode @skip(if: $reading) { episode }
+          coverImage { extraLarge color }
+          chapters @include(if: $reading)
+          volumes @include(if: $reading)
+          episodes @skip(if: $reading)
+          duration @skip(if: $reading)
+          popularity @skip(if: $reading)
+          seasonYear @skip(if: $reading)
+          startDate @skip(if: $reading) { year month day }
+          studios(isMain: true) @skip(if: $reading) { nodes { name isAnimationStudio } }`
+
 export const listQuery = `query List($name: String!, $chunk: Int!, $type: MediaType!, $reading: Boolean!, $favourites: Boolean!) {
   MediaListCollection(userName: $name, type: $type, status_not_in: [PLANNING],
                       sort: UPDATED_TIME_DESC, perChunk: 300, chunk: $chunk) {
@@ -19,17 +31,7 @@ export const listQuery = `query List($name: String!, $chunk: Int!, $type: MediaT
         startedAt { year month day }
         completedAt { year month day }
         media {
-          id title { english romaji } format isAdult genres meanScore status
-          nextAiringEpisode @skip(if: $reading) { episode }
-          coverImage { extraLarge color }
-          chapters @include(if: $reading)
-          volumes @include(if: $reading)
-          episodes @skip(if: $reading)
-          duration @skip(if: $reading)
-          popularity @skip(if: $reading)
-          seasonYear @skip(if: $reading)
-          startDate @skip(if: $reading) { year month day }
-          studios(isMain: true) @skip(if: $reading) { nodes { name isAnimationStudio } }
+          ${fields}
         }
       }
     }
@@ -81,6 +83,27 @@ export const planningQuery = `query Planning($user: Int!) {
           nextAiringEpisode { episode }
         }
       }
+    }
+  }
+}`
+
+// The same titles by their MyAnimeList ids.
+export const malQuery = `query Mal($ids: [Int]!, $type: MediaType!, $reading: Boolean!) {
+  Page(perPage: 50) {
+    media(idMal_in: $ids, type: $type) {
+          idMal
+          ${fields}
+    }
+  }
+}`
+
+export const malUpcomingQuery = `query MalUpcoming($ids: [Int]!, $after: FuzzyDateInt!, $before: FuzzyDateInt!) {
+  Page(perPage: 50) {
+    media(idMal_in: $ids, type: ANIME, status: NOT_YET_RELEASED, startDate_greater: $after, startDate_lesser: $before, sort: POPULARITY_DESC) {
+      id title { english romaji } format isAdult status popularity
+      startDate { year month day }
+      coverImage { extraLarge color }
+      nextAiringEpisode { episode }
     }
   }
 }`
