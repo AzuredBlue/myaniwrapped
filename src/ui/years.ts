@@ -1,11 +1,11 @@
 import { button, desktop, el, heading } from "./dom"
 
-/** AniList's oldest accounts are from 2013. */
-export const first = 2013
+/** Earliest recap year for each service. */
+export const firstYear = (source: "anilist" | "mal" | "anidb") => ({ anilist: 2013, mal: 2004, anidb: 2002 })[source]
 const across = 3
 
 /** A field that opens a grid of years. Arrows, Home, End, Page Up and typing a year all move in it. */
-export function yearField(current: number, value: number, change: (year: number) => void) {
+export function yearField(first: number, current: number, value: number, change: (year: number) => void) {
   const shown = el("span", "value", String(value))
   const field = button("", open, "field yearField")
   field.append(el("span", "name", "Year"), shown)

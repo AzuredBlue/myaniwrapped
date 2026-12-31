@@ -9,7 +9,7 @@ import type { Card, LoadOptions, Progress, Recap, Summary } from "./lib/types"
 import { decodeSummary, encodeSummary, loadExport, loadRecap, readExports, RecapFailure, type Refusal, type SavedList, type Site } from "./lib/index"
 import { box, button, cover, el, heading, p, popup, push, site, desktop, count, tips } from "./ui/dom"
 import { renderCard } from "./ui/cards"
-import { first as firstYear, yearField } from "./ui/years"
+import { firstYear, yearField } from "./ui/years"
 import { summaryImage, save } from "./ui/images"
 import { handwriting, japanese } from "./ui/fonts"
 
@@ -228,7 +228,7 @@ function start(error = "", hue = 52, others: Recap["years"] = []) {
   input.spellcheck = false
   input.pattern = ".*\\S.*"
   const { art, change } = shapes()
-  const years = yearField(current, year, (y) => {
+  const yearPicker = () => yearField(firstYear(origin), current, year, (y) => {
     if (y === year) return
     year = y
     change()
@@ -245,13 +245,18 @@ function start(error = "", hue = 52, others: Recap["years"] = []) {
     const same = old?.name === read.name ? old : undefined
     exported[read.site] = { ...read, anime: read.anime.length ? read.anime : (same?.anime ?? []), manga: read.manga.length ? read.manga : (same?.manga ?? []) }
     origin = read.site
-    if (submitted) void load(submit)
+    if (submitted && year >= firstYear(origin)) void load(submit)
     else start()
   }, (reason) => {
     if (form.isConnected && origin !== "anilist") start(refusals(origin)[reason], 25)
   })
   const from = () => {
     selection.cancel()
+    if (year < firstYear(origin)) {
+      year = usual
+      change()
+    }
+    const years = yearPicker()
     form.querySelector("a")?.remove()
     if (origin === "anilist") {
       fields.replaceChildren(username, years)
@@ -404,7 +409,7 @@ async function load(from?: HTMLElement) {
             ? ". There are no dates or logged activity for that year. Try another year."
             : ". No title in your export has a date in that year. Try another year."),
         235,
-        error.years.filter((y) => y.year >= firstYear),
+        error.years.filter((y) => y.year >= firstYear(origin) && y.year <= current),
       )
     else start("AniList is unreachable. Check your connection or try again in a moment.", 25)
   }
