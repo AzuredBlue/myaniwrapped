@@ -210,10 +210,11 @@ const yearsOf = (e: SavedEntry) => new Set([e.startedAt.year, e.completedAt.year
  *  While AniList cannot be reached, they come from the file and Kitsu instead, with an id below 0. Without `ids` (null) nothing asks AniList. */
 async function lookUp(list: SavedEntry[], type: "ANIME" | "MANGA", year: number, options: LoadOptions, ids?: Ids | null) {
   const dated = list.flatMap(e => {
-    const id = ids ? ids.anilist.get(e.id) : e.id
+    const id = ids ? ids.anilist.get(e.id) ?? -e.id : e.id
     return id && e.status !== "PLANNING" && yearsOf(e).has(year) ? [{ ...e, id, own: e.id }] : []
   })
-  const chunks = Array.from({ length: Math.ceil(dated.length / 50) }, (_, i) => dated.slice(i * 50, i * 50 + 50))
+  const mapped = dated.filter(e => e.id > 0)
+  const chunks = Array.from({ length: Math.ceil(mapped.length / 50) }, (_, i) => mapped.slice(i * 50, i * 50 + 50))
   const media = new Map<number, Entry["media"]>()
   // Bound the entire lookup, including queued requests and rate-limit waits.
   const controller = new AbortController()
@@ -237,8 +238,17 @@ async function lookUp(list: SavedEntry[], type: "ANIME" | "MANGA", year: number,
     dated.filter(e => !media.has(e.id)).map(e => e.own), ids?.kitsu, options.signal) : undefined
   const entries: Entry[] = [], log: Activity[] = []
   for (const { id, own, log: watched, media: saved, ...e } of dated) {
-    const m = media.get(id) ?? (bare ? { ...saved, ...spare?.get(own), isAdult: saved.isAdult || !!spare?.get(own)?.isAdult, id: -own } : undefined)
-    if (!m) continue
+    const match = media.get(id)
+    if (!match && !bare && !watched) continue
+    const details = match ?? spare?.get(own)
+    // AniDB episode numbers belong to the export, even when another catalog splits the season differently.
+    const m: Entry["media"] = {
+      ...saved, ...details, id: match?.id ?? -own,
+      isAdult: saved.isAdult || !!details?.isAdult,
+      genres: details?.genres?.length ? details.genres : saved.genres,
+      studios: details?.studios?.nodes.some(s => s.isAnimationStudio) ? details.studios : saved.studios,
+      ...(watched && { episodes: saved.episodes, duration: saved.duration ?? details?.duration }),
+    }
     // MyAnimeList does not say when an entry changed, so only this year's progress is known to be this year's.
     entries.push({ ...e, media: m, updatedAt: watched?.at(-1)?.at ?? Date.now() / 1000 })
     for (const { episode, at } of watched ?? []) log.push({ media: { id: m.id }, createdAt: at, status: "watched episode", progress: String(episode) })

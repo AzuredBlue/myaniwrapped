@@ -1,3 +1,4 @@
+import { genres } from "./kitsu"
 import type { Entry } from "./stats"
 
 export type Site = "mal" | "anidb"
@@ -242,6 +243,7 @@ function anidb() {
   const list: SavedList = { site: "anidb", name: "You", anime: [], manga: [] }
   type Show = { score: number | null; total: number; added: number; episodes: Map<number, number>; lengths: number[]; media: SavedEntry["media"] }
   const shows = new Map<number, Show>()
+  let made = Date.now() / 1000
   const episodes = new Map<number, { show: Show; number: number }>()
   /** As in 24.12.2026 21:30, in seconds. */
   const time = (text = "") => {
@@ -257,10 +259,16 @@ function anidb() {
   }
   return {
     list,
-    wanted: { user_info: ["UserName"], anime: ["AnimeID", "Name", "NameEnglish", "TypeName", "StartDate", "Rating", "Hentai", "Eps", "MyVote", "MyTempVote"], episode: ["AnimeID", "EpID", "EpNo", "EpLength", "MyEpWatched"],
+    wanted: { user_info: ["UserName", "ExportDate"], anime: ["AnimeID", "Name", "NameEnglish", "TypeName", "StartDate", "Rating", "Hentai", "Eps", "MyVote", "MyTempVote"], episode: ["AnimeID", "EpID", "EpNo", "EpLength", "MyEpWatched"],
+      anime_category: ["AnimeID", "CategoryName"],
+      company: ["AnimeID", "CompanyName", "CompanyTypeID", "CompanyApTypeName"],
       file: ["EpID", "ViewDate", "ListDate", "MyWatched"] },
     found(record: string, f: Fields) {
-      if (record === "user_info") return void (list.name = named(f.get("UserName")))
+      if (record === "user_info") {
+        list.name = named(f.get("UserName"))
+        made = time(f.get("ExportDate")) || made
+        return
+      }
       if (record === "anime") {
         const id = whole(f.get("AnimeID"), 1e9), out = time(f.get("StartDate")), day = new Date(out * 1000)
         if (id && !shows.has(id)) shows.set(id, { score: vote(f.get("MyVote")) ?? vote(f.get("MyTempVote")), total: whole(f.get("Eps")), added: 0, episodes: new Map(), lengths: [],
@@ -268,6 +276,21 @@ function anidb() {
             isAdult: f.get("Hentai") === "1", meanScore: vote(f.get("Rating")),
             startDate: out ? { year: day.getFullYear(), month: day.getMonth() + 1, day: day.getDate() } : {} }) })
         if (shows.size > limits.entries) refuse("large")
+        return
+      }
+      if (record === "anime_category" || record === "company") {
+        const media = shows.get(whole(f.get("AnimeID"), 1e9))?.media
+        if (!media) return
+        if (record === "anime_category") {
+          const category = f.get("CategoryName")
+          const genre = category === "Daily Life" ? "Slice of Life" : category
+          if (genre && genres.has(genre) && !media.genres.includes(genre)) media.genres.push(genre)
+        } else if (f.get("CompanyTypeID") === "2" && f.get("CompanyApTypeName") === "Animation Work") {
+          const name = plain(f.get("CompanyName"))
+          if (!name || name.length > 120) return
+          const { nodes } = media.studios ??= { nodes: [] }
+          if (nodes.length < 20 && !nodes.some(s => s.name === name)) nodes.push({ name, isAnimationStudio: true })
+        }
         return
       }
       if (record === "episode") {
@@ -301,6 +324,8 @@ function anidb() {
         const log = Array.from(show.episodes, ([episode, at]) => ({ episode, at: at && busy.get(day(at))!.size < 20 ? at : 0 }))
         const dated = log.filter(e => e.at).sort((a, b) => a.at - b.at)
         const complete = show.total > 0 && log.length >= show.total
+        // AniDB does not record stopping or dropping, so three months without an episode is a pause.
+        const paused = dated.length > 0 && made - dated.at(-1)!.at > 90 * 86400
         const date = (at: number) => {
           const d = new Date(at * 1000)
           return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() }
@@ -308,7 +333,7 @@ function anidb() {
         // Without every date there is no telling when it began or ended, but the log still counts.
         const whole = dated.length > 0 && dated.length === log.length
         const media = { ...show.media, duration: Math.round(show.lengths.reduce((a, b) => a + b, 0) / show.lengths.length) || null }
-        list.anime.push({ id, media, status: complete ? "COMPLETED" : "CURRENT", progress: log.length, score: show.score, notes: null,
+        list.anime.push({ id, media, status: complete ? "COMPLETED" : paused ? "PAUSED" : "CURRENT", progress: log.length, score: show.score, notes: null,
           createdAt: show.added || null, startedAt: whole ? date(dated[0].at) : {}, completedAt: whole && complete ? date(dated.at(-1)!.at) : {}, log: dated })
       }
       return list

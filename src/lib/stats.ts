@@ -360,7 +360,9 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
   if (months.reduce((a,b) => a+b) >= 4) cards.push({ id: "seasons", kind, best: season, seasons: bySeason,
     bestMonth: { month: months.indexOf(peak), count: peak } })
   const publicGenres = new Set(visible.flatMap(a => sources.get(a)!.media.genres))
-  const genres = ranking(shows.flatMap(a => sources.get(a)!.media.genres.filter(g => publicGenres.has(g))))
+  // An export may know the genres of only a few titles, which says nothing about the year.
+  const known = shows.filter(a => sources.get(a)!.media.genres.length).length
+  const genres = known * 2 < total ? [] : ranking(shows.flatMap(a => sources.get(a)!.media.genres.filter(g => publicGenres.has(g))))
   if (total >= 5 && genres.length)
     cards.push({ id: "type", kind, total, genres: genres.slice(0,5), tropes: tropes(visible, cast ?? []) })
   const studios = !reading && studioCard(visible,sources,favourites)

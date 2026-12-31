@@ -85,7 +85,7 @@ test("an AniDB tgz gives votes, first views and dates, without specials", async 
   expect(list).toMatchObject({site:"anidb",name:"Mika",manga:[]})
   expect(list.anime[0]).toMatchObject({id:1,status:"COMPLETED",progress:2,score:85,startedAt:{year:2026,month:1,day:3},completedAt:{year:2026,month:1,day:5}})
   expect(list.anime[0].log!.map(l => l.episode)).toEqual([1,2])
-  expect(list.anime[1]).toMatchObject({status:"CURRENT",progress:2,score:85,startedAt:{},completedAt:{}})
+  expect(list.anime[1]).toMatchObject({status:"PAUSED",progress:2,score:85,startedAt:{},completedAt:{}})
   expect(list.anime[1].log).toHaveLength(1)
   expect(list.anime[2]).toMatchObject({progress:0,score:null,log:[]})
   const votes = await read(anidb(["10.00","1000","10.30","2000","7,25"].map((v,i) => series(i+1,1,[],v)).join("")))
@@ -148,8 +148,9 @@ test("an AniDB list gets its biggest day from the log", async () => {
   })
   const days = [...Array(6).fill("03.01.2026 20:00"),"04.01.2026 20:00"]
   const recap = await loadExport(await read(anidb(series(1,12,days) + series(2,1,["03.01.2026 20:00"]))),2026)
-  expect(recap.cards.find(c => c.id === "damage")).toMatchObject({total:1,episodes:7})
-  expect(recap.cards.find(c => c.id === "binge")).toMatchObject({date:"2026-01-03",episodes:6})
+  expect(recap.cards.find(c => c.id === "damage")).toMatchObject({total:2,episodes:8})
+  // The second title is not on AniList, and counts all the same.
+  expect(recap.cards.find(c => c.id === "binge")).toMatchObject({date:"2026-01-03",episodes:7})
 })
 
 test("without AniList, a MyAnimeList recap comes from the file alone", async () => {
@@ -254,4 +255,24 @@ test("AniDB uses a known Kitsu id directly when AniList fails", async () => {
   expect(urls).toHaveLength(3)
   expect(new URL(urls[2]).searchParams.get("filter[id]")).toBe("265")
   expect(recap.cards.find(c => c.id === "damage")).toMatchObject({episodes:3,hours:1})
+})
+
+test("AniDB categories and studios are used, unless too few titles have them", async () => {
+  vi.stubGlobal("fetch",async () => { throw new TypeError("offline") })
+  const about = (id: number) => tag("anime_category",{AnimeID:id,CategoryName:"Daily Life"}) + tag("anime_category",{AnimeID:id,CategoryName:"Japan"})
+    + tag("company",{AnimeID:id,CompanyName:"Shaft",CompanyTypeID:2,CompanyApTypeName:"Animation Work"})
+    + tag("company",{AnimeID:id,CompanyName:"Someone",CompanyTypeID:1,CompanyApTypeName:"Music"})
+  const list = (known: number) => anidb([1,2,3,4,5,6].map(id => series(id,1,[`0${id}.03.2026 20:00`]) + (id <= known ? about(id) : "")).join(""))
+  const full = await loadExport(await read(list(4)),2026)
+  expect(full.cards.find(c => c.id === "type")).toMatchObject({genres:[{name:"Slice of Life",count:4}]})
+  expect(full.cards.find(c => c.id === "studios")).toMatchObject({top:[{name:"Shaft",count:4}]})
+  const sparse = await loadExport(await read(list(2)),2026)
+  expect(sparse.cards.find(c => c.id === "type")).toBeUndefined()
+  expect(sparse.cards.find(c => c.id === "share")).toMatchObject({summary:{genre:null}})
+})
+
+test("an unfinished AniDB title counts as paused after three months without an episode", async () => {
+  const list = await read(anidb(series(1,12,["01.08.2026 20:00"]) + series(2,12,["01.10.2026 20:00"]) + series(3,1,["01.02.2026 20:00"]) + series(4,12,[""]))
+    .replace("</UserName>","</UserName><ExportDate>01.12.2026 10:00</ExportDate>"))
+  expect(list.anime.map(a => a.status)).toEqual(["PAUSED","CURRENT","COMPLETED","CURRENT"])
 })

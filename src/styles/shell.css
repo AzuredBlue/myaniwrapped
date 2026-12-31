@@ -1492,6 +1492,9 @@ button.quiet {
   .shelf .podium {
     padding-top: 5px;
   }
+  .podium[data-first="5"] .place > .title {
+    -webkit-line-clamp: 2;
+  }
   .fight:has(.feedback) .take .title {
     -webkit-line-clamp: 1;
   }

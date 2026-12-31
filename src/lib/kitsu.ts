@@ -5,7 +5,7 @@ type Media = Omit<Entry["media"], "id">
 type Item = { id: string; attributes: Record<string, any>; relationships?: Record<string, { data?: { id: string } | { id: string }[] | null }> }
 type Answer = { data: Item[]; included?: Item[] }
 
-const genres = new Set(["Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror", "Magical Girl", "Mecha", "Music", "Mystery",
+export const genres = new Set(["Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror", "Magical Girl", "Mecha", "Music", "Mystery",
   "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"])
 /** Its pictures can be shown, but it does not let a page draw them into an image. */
 export const kitsuPicture = /^https:\/\/media\.kitsu\.app\/[a-zA-Z0-9._/-]{1,512}$/
