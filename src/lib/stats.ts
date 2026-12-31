@@ -249,10 +249,10 @@ const picture = ({ title, cover, color }: Anime) => ({ title, cover, color })
 /** The three covers on the image: the best scored, then the most watched if there are not enough scores. */
 const fill = (top: Anime[], others: Anime[]) =>
   [...top, ...others].filter((a,i,all) => all.findIndex(b => b.id === a.id && b.kind === a.kind) === i).slice(0,3).map(picture)
-/** One of each list with the most episodes or chapters, or two when there is only one list. Not the covers already on top. */
+/** One of each list with the most episodes or chapters, the better scored if they tie, or two when there is only one list. Not the covers already on top. */
 function most(lists: Anime[][], top: Summary["top"]) {
   const long = lists.map(shows => shows.filter(a => a.episodesInYear > 1 && !top.some(t => t.title === a.title && t.cover === a.cover))
-    .sort((a,b) => b.episodesInYear - a.episodesInYear)).filter(shows => shows.length)
+    .sort((a,b) => b.episodesInYear - a.episodesInYear || (b.score ?? 0) - (a.score ?? 0))).filter(shows => shows.length)
   const picks = long.flatMap(shows => shows.slice(0, 3 - long.length))
   return picks.length > 0 && { most: picks.map(({ kind, title, cover, episodesInYear }) => ({ kind, title, cover, count: episodesInYear })) }
 }

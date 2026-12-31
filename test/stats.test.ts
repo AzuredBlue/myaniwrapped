@@ -317,3 +317,9 @@ test("upcoming requires the local current year and a next-year date, month-only 
     {id:"upcoming",year:2027,total:3,shows:[{month:3,day:5},{month:3,day:null},{month:null,day:null}]},
   ])
 })
+
+test("the most watched on the image is the better scored of a tie", () => {
+  const shows = [90,89,88,50,70,60].map((score,i) => entry(i+1,{score,progress:12}))
+  for (const [i,e] of shows.entries()) e.media = {...e.media,episodes:12,title:{english:"Show " + (i+1)}}
+  expect(result(shows)("share")?.summary.most?.map(m => m.title)).toEqual(["Show 5","Show 6"])
+})
