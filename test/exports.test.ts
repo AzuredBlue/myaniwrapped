@@ -279,3 +279,27 @@ test("an unfinished AniDB title counts as paused after three months without an e
   // It may just as well have been dropped, so the card does not say paused.
   expect((await loadExport(list,2026)).cards.find(c => c.id === "damage")).toMatchObject({stopped:true,outcomes:{paused:1}})
 })
+
+test("the file says how much was watched, even where AniList splits a title differently", async () => {
+  vi.stubGlobal("fetch",async (_url: string, {body}: {body:string}) => Response.json({data:{Page:{media:JSON.parse(body).variables.ids.map((idMal:number) =>
+    ({...media[0],isAdult:false,idMal,id:idMal+1000,episodes:26,chapters:300,duration:24}))}}},{headers:{"X-RateLimit-Remaining":"28"}}))
+  const recap = await loadExport(await read(file(show(1) + show(2).replace("<my_watched_episodes>12","<series_episodes>0</series_episodes><my_watched_episodes>1")
+    + book.replace("Reading","Completed").replace("0000-00-00","2026-04-01"))),2026)
+  expect(recap.cards.find(c => c.id === "damage")).toMatchObject({episodes:13})
+  expect(recap.cards.find(c => c.id === "manga")).toMatchObject({chapters:20})
+})
+
+test("one title AniList does not know does not cost an AniDB list its voices", async () => {
+  vi.stubGlobal("fetch",async (url: string, init: any) => {
+    if (url.startsWith("https://raw.")) return Response.json([1,2,3].map(id => ({anidb_id:id,anilist_id:500+id})))
+    const {query,variables:{ids}} = JSON.parse(init.body)
+    expect(ids).toEqual([501,502,503])
+    const person = (id: number) => ({id,name:{userPreferred:"Voice"},image:{large:""}})
+    return Response.json({data:{Page:{media:ids.map((id: number) => query.startsWith("query Cast")
+      ? {id,tags:[],characters:{edges:[{role:"MAIN",node:{...person(id),name:{userPreferred:"Role " + id}},voiceActors:[person(9)]}]}}
+      : {...media[0],isAdult:false,id,idMal:id})}}},{headers:{"X-RateLimit-Remaining":"28"}})
+  })
+  let recap = await loadExport(await read(anidb([1,2,3,4].map(id => series(id,1,[`0${id}.03.2026 20:00`])).join(""))),2026)
+  await recap.more?.(next => { recap = next })
+  expect(recap.cards.find(c => c.id === "voice")).toMatchObject({top:[{name:"Voice",shows:3}]})
+})

@@ -248,6 +248,8 @@ async function lookUp(list: SavedEntry[], type: "ANIME" | "MANGA", year: number,
       genres: details?.genres?.length ? details.genres : saved.genres,
       studios: details?.studios?.nodes.some(s => s.isAnimationStudio) ? details.studios : saved.studios,
       ...(watched && { episodes: saved.episodes, duration: saved.duration ?? details?.duration }),
+      // What was finished is as long as the file says, even where AniList splits it differently.
+      ...(!watched && e.status === "COMPLETED" && e.progress && { [type === "MANGA" ? "chapters" : "episodes"]: e.progress }),
     }
     // MyAnimeList does not say when an entry changed, so only this year's progress is known to be this year's.
     entries.push({ ...e, media: m, updatedAt: watched?.at(-1)?.at ?? Date.now() / 1000 })
@@ -290,7 +292,8 @@ export async function loadExport(list: SavedList, year: number, options: LoadOpt
         onUpdate({ ...recap, cards })
       }
       const cast = castOf(visible,signal).then(media => {
-        const themes = tropes(visible,media), voice = voiceCard(visible,media)
+        const listed = visible.filter(a => a.id > 0)
+        const themes = tropes(listed,media), voice = voiceCard(listed,media)
         const next = cards.map(c => c.id === "type" && c.kind === "anime" ? { ...c, tropes:themes } : c)
         if (voice || themes.length) update(voice ? place(next,voice) : next)
       })
