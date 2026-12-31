@@ -8,7 +8,7 @@ import type { Card, Note, Progress, Recap, Summary } from "./lib/types"
 import { decodeSummary, encodeSummary, loadRecap, RecapFailure } from "./lib/index"
 import { box, button, cover, el, heading, p, popup, push, site, desktop, count } from "./ui/dom"
 import { renderCard } from "./ui/cards"
-import { yearField } from "./ui/years"
+import { first as firstYear, yearField } from "./ui/years"
 import { summaryImage, save } from "./ui/images"
 import { handwriting, japanese } from "./ui/fonts"
 
@@ -254,7 +254,7 @@ async function load(from?: HTMLElement) {
           year +
           ". There are no dates or logged activity for that year. Try another year.",
         235,
-        error.years,
+        error.years.filter((y) => y.year >= firstYear),
       )
     else start("AniList is unreachable. Check your connection or try again in a moment.", 25)
   }

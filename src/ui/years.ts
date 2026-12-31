@@ -1,7 +1,8 @@
 import { button, desktop, el, heading } from "./dom"
 
-const first = 1980,
-  across = 3
+/** AniList's oldest accounts are from 2013. */
+export const first = 2013
+const across = 3
 
 /** A field that opens a grid of years. Arrows, Home, End, Page Up and typing a year all move in it. */
 export function yearField(current: number, value: number, change: (year: number) => void) {
