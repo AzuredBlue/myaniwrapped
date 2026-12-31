@@ -70,9 +70,17 @@ export function yearField(first: number, current: number, value: number, change:
     dialog.className = "sheet"
     dialog.setAttribute("aria-labelledby", "years")
     field.setAttribute("aria-expanded", "true")
+    // Backdrop clicks target the dialog itself, just like clicks on its padding.
+    const dismissOutside = (event: MouseEvent) => {
+      if (event.target !== dialog) return
+      const { left, right, top, bottom } = dialog.getBoundingClientRect()
+      if (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom) dialog.close()
+    }
+    dialog.addEventListener("click", dismissOutside)
     dialog.addEventListener(
       "close",
       () => {
+        dialog.removeEventListener("click", dismissOutside)
         field.setAttribute("aria-expanded", "false")
         dialog.removeAttribute("aria-labelledby")
         dialog.removeAttribute("style")

@@ -117,3 +117,20 @@ test("switching sources keeps the header and tabs anchored and both exports alig
     }
   }
 })
+
+test("clicking outside the year picker cancels without changing the year", async ({ page }) => {
+  await page.goto("/")
+  const field = page.locator(".yearField")
+  const picker = page.getByRole("dialog", { name: "Pick a year" })
+  const original = await field.innerText()
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 })
+    await field.click()
+    await picker.getByRole("heading").click()
+    await expect(picker).toBeVisible()
+    await page.mouse.click(5, 5)
+    await expect(picker).toBeHidden()
+    await expect(field).toBeFocused()
+    await expect(field).toHaveText(original, { useInnerText: true })
+  }
+})
