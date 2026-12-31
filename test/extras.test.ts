@@ -253,3 +253,18 @@ test("without notes or scores, the cards about them stay away", () => {
   for (const id of ["notes","fight","shelf","gem"]) expect(unscored).not.toContain(id)
   expect(unscored).toEqual(expect.arrayContaining(["damage","type","share"]))
 })
+
+test("rereading today leaves the first read of a past year alone", () => {
+  const e = {...book(1),status:"REPEATING",progress:3,startedAt:{year:2023},completedAt:{year:2025,month:6,day:1}}
+  const at = (day:number) => Date.UTC(2025,4,day)/1000
+  const log = [["111",1],["119",9],[null,31]].map(([progress,day]) =>
+    ({media:{id:1},progress:progress as string|null,createdAt:at(day as number),status:progress ? "read chapter" : "completed"}))
+  const {cards} = buildRecap("Demo",2025,[],[],{...options,manga:[e],mangaLog:log})
+  expect(cards.find(c=>c.id==="damage")).toMatchObject({episodes:10})
+})
+
+test("an unscored mix of one anime and many manga still fills the share image", () => {
+  const plain = (e: Entry) => ({...e,score:0})
+  const {cards} = buildRecap("Demo",year,[plain(entry(1))],[],{...options,manga:[11,12,13,14,15,16].map(i=>plain(book(i)))})
+  expect(cards.find(c=>c.id==="share")!.summary.top).toHaveLength(3)
+})

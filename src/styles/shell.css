@@ -1231,6 +1231,11 @@ button.more {
     --cols: 4;
   }
 }
+@media (max-width: 899px) and (max-height: 720px) {
+  .podium.crowd:has(.place:nth-child(7)) .place .frame {
+    width: min(94%, 8.4dvh);
+  }
+}
 
 /* Share */
 .poster {
@@ -1779,7 +1784,7 @@ button.pick[aria-pressed="true"] {
     width: calc((100% - calc(100 * var(--px))) / 6);
   }
   .podium.crowd .place[data-rank="1"] .frame {
-    width: min(100%, 17dvh) !important;
+    width: min(100%, 15.4dvh) !important;
   }
   .podium.crowd:not(:has(.place:nth-child(7))) .place .frame {
     width: 100% !important;

@@ -111,6 +111,7 @@ function reset() {
   recap = undefined
   note = undefined
   picking = false
+  live.textContent = ""
 }
 function start(error = "", hue = 52, others: Recap["years"] = []) {
   reset()

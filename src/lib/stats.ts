@@ -133,7 +133,10 @@ function hasProgress(a: Activity) {
   return completed(a) || Number(match?.[2] ?? match?.[1]) > 0
 }
 
-function chapters(entry: Entry, log: Activity[], started: boolean, finished: boolean, latest: boolean, incomplete: boolean) {
+/** Being reread now, and already finished before the year. A later or same-year finish was the first read. */
+export const repeating = (e: Entry, year: number) => e.status === "REPEATING" && !(e.completedAt.year! >= year)
+
+function chapters(entry: Entry, year: number, log: Activity[], started: boolean, finished: boolean, latest: boolean, incomplete: boolean) {
   const { media, progress } = entry
   const ranges = log.flatMap(a => {
     const match = range(a)
@@ -146,7 +149,7 @@ function chapters(entry: Entry, log: Activity[], started: boolean, finished: boo
   const last = ranges.at(-1)?.to ?? 0
   const atYearEnd = latest ? progress : last
   const end = finished ? media.chapters ?? atYearEnd : atYearEnd
-  const repeat = entry.status === "REPEATING" || log.some(a => /^reread/i.test(a.status))
+  const repeat = repeating(entry,year) || log.some(a => /^reread/i.test(a.status))
   const measured = latest || !incomplete || finished
   if (started && end && !repeat) return result(end, end, measured)
   // Read whole within the year, so a reread adds nothing new.
@@ -236,7 +239,7 @@ function limitNotes(notes: Note[]) {
 const picture = ({ title, cover, color }: Anime) => ({ title, cover, color })
 /** The three covers on the image: the best scored, then the most watched if there are not enough scores. */
 const fill = (top: Anime[], others: Anime[]) =>
-  [...top, ...others.filter(a => !top.some(b => b.id === a.id && b.kind === a.kind))].slice(0,3).map(picture)
+  [...top, ...others].filter((a,i,all) => all.findIndex(b => b.id === a.id && b.kind === a.kind) === i).slice(0,3).map(picture)
 const defending = (a: Anime | null) => a && { title: a.title, you: a.score!, everyone: a.meanScore! }
 
 function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activities: Activity[],
@@ -280,7 +283,7 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
     const latest = (!reading || started || year === currentYear) && ![...dates].some(y => y && y > year) &&
       localYear(entry.updatedAt * 1000) <= year
     const { count, measured, daily, last } = reading
-      ? chapters(entry, log, started, finished, latest, incompleteManga?.has(m.id) ?? false)
+      ? chapters(entry, year, log, started, finished, latest, incompleteManga?.has(m.id) ?? false)
       : measure(entry, log, date, started, finished, latest)
     episodes += count
     if (reading) {
@@ -506,7 +509,7 @@ function mix(anime: Built, books: Built): Card[] {
     notes.length > 0 && { id:"notes", notes:limitNotes(notes), mixed: books.notes.length > 0 },
     top.length >= 3 && shelf(top),
     next.length > 0 && { ...(find(anime,"next") ?? find(books,"next")!), shows: next, total: anime.next.length + books.next.length },
-    { id:"share", summary: { ...share.summary, top: fill(top,wall), defend: defending(above ?? below),
+    { id:"share", summary: { ...share.summary, top: fill(top,[...wall,...opening.covers,...covers.map(mark)]), defend: defending(above ?? below),
       genre: find(larger,"share")!.summary.genre, season: find(larger,"share")!.summary.season,
       manga: { total:read.total, chapters:read.episodes, partial:books.partial } } },
   ]
@@ -540,7 +543,8 @@ export function buildStory(name: string, year: number, raw: Entry[], activities:
     for (const card of planningCards([...raw,...options.planning],activities,year,options.now,options.timeZone,false))
       recap.cards = place(recap.cards,card)
   }
-  if (!options.demo) {
+  // The complete log can correct a story that is being read, so it only adds.
+  if (!options.demo && !options.complete) {
     // Room for the cards that arrive later, so none has to go while someone is reading.
     const late = ["binge","voice","later","upcoming"].filter(id => !recap.cards.some(c => c.id === id)).length
     recap.cards = limitCards(recap.cards,18-late)

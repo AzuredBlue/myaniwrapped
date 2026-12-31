@@ -1365,8 +1365,8 @@
   font-size: min(5.6cqw, 3.4cqh);
 }
 .heapbox {
-  --c: var(--pc);
-  --l: var(--pl);
+  --c: var(--pcols);
+  --l: var(--plines);
   --step: min(calc(92cqw / (var(--c) + 0.25)), calc(56cqh / 1.46 / (var(--l) + 0.3)));
   position: relative;
   flex: 1 0 auto;
@@ -1544,8 +1544,8 @@
   padding: 12px 18px;
 }
 .dues {
-  --c: var(--pc);
-  --l: var(--pl);
+  --c: var(--pcols);
+  --l: var(--plines);
   --cw: min(23cqw, calc(100cqw / var(--c) - 5px), max(42px, calc((var(--room, 34cqh) - 40px * var(--l)) / 1.5 / var(--l))));
   display: flex;
   flex-wrap: wrap;
@@ -2529,8 +2529,8 @@
     font-size: calc(26 * var(--px));
   }
   .heapbox {
-    --c: var(--wc);
-    --l: var(--wl);
+    --c: var(--wcols);
+    --l: var(--wlines);
     --step: min(calc(54cqw / (var(--c) + 0.25)), calc(92cqh / 1.46 / (var(--l) + 0.3)));
     grid-area: 1/2/5/3;
   }
@@ -2639,8 +2639,8 @@
     padding: calc(20 * var(--px)) calc(28 * var(--px));
   }
   .dues {
-    --c: var(--wc);
-    --l: var(--wl);
+    --c: var(--wcols);
+    --l: var(--wlines);
     --cw: min(21cqw, calc(43cqw / var(--c) - calc(14 * var(--px))), calc((92cqh - calc(50 * var(--px)) * var(--l)) / 1.5 / var(--l)));
     grid-area: 1/2/4/3;
     align-content: center;

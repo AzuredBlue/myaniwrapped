@@ -1,6 +1,6 @@
 import { AniList, NotFound } from "./anilist"
 import { planningQuery, listQuery, activityQuery, mangaActivityQuery, latestMangaQuery, castQuery } from "./queries"
-import { planningCards, buildStory, needsHistory, place, touched, uniqueEntries, withoutImportDates, type Entry, type Activity } from "./stats"
+import { planningCards, buildStory, repeating, needsHistory, place, touched, uniqueEntries, withoutImportDates, type Entry, type Activity } from "./stats"
 import { tropes, voiceCard, type Cast, type Favourites } from "./extras"
 import type { Anime, Recap, RecapError, LoadOptions } from "./types"
 
@@ -52,8 +52,8 @@ async function mangaHistory(user: number, year: number, entries: Entry[], option
   let pending = withoutImportDates(entries).filter(e => touched(e,year,after+1) &&
     (e.startedAt.year !== year || e.status === "REPEATING" || e.updatedAt >= before && e.completedAt.year !== year))
   const latest: Entry[] = []
-  const rereading = (e: Entry) => e.status === "REPEATING" || mangaLog.some(a => a?.media?.id === e.media.id && /^reread/i.test(a.status))
-  let covered = 0
+  const rereading = (e: Entry) => repeating(e,year) || mangaLog.some(a => a?.media?.id === e.media.id && /^reread/i.test(a.status))
+  const covered = new Map<number, number>()
   for (let request = 0; year >= 1970 && request < 3 && (pending.length || latest.length); request++) {
     // Changing the filter starts a new first page. For older years we may also need the other end.
     const oldest = pending.length > 0
@@ -66,14 +66,15 @@ async function mangaHistory(user: number, year: number, entries: Entry[], option
     if (!answer) break
     const { Page: { activities, pageInfo } } = answer
     // A reread counts what was logged, so its two ends must meet. Otherwise the last entry is enough.
-    const meets = !pageInfo.hasNextPage || activities.at(-1)!.createdAt <= covered
-    if (oldest) covered = activities.at(-1)?.createdAt ?? covered
+    const edge = activities.at(-1)?.createdAt ?? 0
+    const meets = (e: Entry) => !pageInfo.hasNextPage || edge <= (covered.get(e.media.id) ?? 0)
+    if (oldest) for (const e of batch) covered.set(e.media.id, edge)
     mangaLog.push(...activities)
     pending = []
     const remaining = oldest ? pending : latest
     const seen = new Set(activities.filter(a => a?.media && (a.progress || a.status === "completed")).map(a => a.media.id))
     for (const e of batch) {
-      if (!oldest && seen.has(e.media.id) && (meets || !rereading(e))) incompleteManga.delete(e.media.id)
+      if (!oldest && seen.has(e.media.id) && (meets(e) || !rereading(e))) incompleteManga.delete(e.media.id)
       if (!pageInfo.hasNextPage) continue
       if (!seen.has(e.media.id)) {
         remaining.push(e)
@@ -131,7 +132,8 @@ export async function loadRecap(input: string, year: number, options: LoadOption
     const shared = { ...settings, ...books, favourites:user.favourites }
     const { recap, visible } = buildStory(user.name, year, shows, partly.log, shared)
     if (!recap.cards.length) {
-      if (!books) throw new RecapFailure({kind:"offline"})
+      // Manga whose log could not be read may be all there is.
+      if (!books || books.incompleteManga?.size) throw new RecapFailure({kind:"offline"})
       throw new RecapFailure({ kind: "empty-year", year, years: recap.years })
     }
     if (recap.kind === "anime") recap.more = async onUpdate => {
@@ -165,7 +167,9 @@ export async function loadRecap(input: string, year: number, options: LoadOption
         if (voice || themes.length) update(next)
       })
       const planning = client.request<{MediaListCollection:List}>(planningQuery,{user:user.id},{signal,background:true})
-      const later = Promise.all([planning,settled]).then(([{MediaListCollection:list}]) => {
+      // Only the full log can say whether a title at episode 0 was watched and then reset.
+      const unsure = shows.some(e => e.status === "CURRENT" && !e.progress)
+      const later = Promise.all([planning,unsure ? binge.catch(() => {}) : settled]).then(([{MediaListCollection:list}]) => {
         const entries = list.lists.flatMap(l => l.entries)
         const extras = planningCards([...shows,...entries],activity,year,settings.now,settings.timeZone,list.hasNextChunk)
         if (extras.length) update(extras.reduce(place,cards))

@@ -330,7 +330,7 @@ function later(c: Extract<Mine, { id: "later" }>, body: HTMLElement) {
   card(body, c.id, "",
     heading("“I’ll watch it later”"),
     p("You added " + (c.more ? "at least " : "") + number(c.total) + " anime in " + c.year + " and " + (past ? "still haven’t" : "never") + " pressed play.", "lead"),
-    vars(box("heapbox", heap), { pc, pl: rows(pc), wc, wl: rows(wc) }))
+    vars(box("heapbox", heap), { pcols: pc, plines: rows(pc), wcols: wc, wlines: rows(wc) }))
 }
 
 function upcoming(c: Extract<Mine, { id: "upcoming" }>, body: HTMLElement) {
@@ -361,7 +361,7 @@ function upcoming(c: Extract<Mine, { id: "upcoming" }>, body: HTMLElement) {
       ? [vars(box("dues",
           ...(dated.length ? [box("grid", ...dated.map((s, i) => small(s, i + 2)))] : []),
           ...(open.length ? [vars(box("undated", ...(first.month ? [p(some)] : []), box("grid", ...open.map((s, i) => small(s, i + 2 + dated.length)))), { k: open.length })] : []),
-        ), { pc: phone.cols, pl: phone.lines, wc: wide.cols, wl: wide.lines })]
+        ), { pcols: phone.cols, plines: phone.lines, wcols: wide.cols, wlines: wide.lines })]
       : []))
 }
 

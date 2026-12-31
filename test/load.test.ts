@@ -329,3 +329,28 @@ test.each([[150,true],[80,false]])("a reread of %i entries says at least only wh
   const recap = await loadRecap("Demo",2025)
   expect(recap.cards[1]).toMatchObject({episodes:Math.min(length,100),partial})
 })
+
+test("the gap in one reread is not closed by the log of another title", async () => {
+  const [a,b] = [1,2].map(id=>({...book,startedAt:{year:2020},completedAt:{year:2020},status:"REPEATING",progress:45,media:{...book.media,id,chapters:null}}))
+  const log = Array.from({length:150},(_,i)=>({media:{id:1},status:"reread chapter",progress:String(i+1),createdAt:Date.UTC(2025,0,1)/1000+i*3600}))
+  log.push({media:{id:2},status:"reread chapter",progress:"1",createdAt:Date.UTC(2025,5,1)/1000})
+  vi.stubGlobal("fetch",async (_url:string,{body}:{body:string})=>{
+    const {variables:v,query} = JSON.parse(body)
+    if (v.type) return collection(v.type==="MANGA"?[a,b]:[])
+    const own = log.filter(x=>v.ids.includes(x.media.id))
+    const activities = (query.includes("ID_DESC") ? own.reverse() : own).slice(0,50)
+    return json({Page:{pageInfo:{hasNextPage:own.length>50},activities}})
+  })
+  const recap = await loadRecap("Demo",2025)
+  expect(recap.cards[1]).toMatchObject({episodes:101,partial:true})
+})
+
+test("manga whose log cannot be read is an error, not an empty year", async () => {
+  const reading = [{...book,media:{...book.media,chapters:null},startedAt:{year:2024},completedAt:{},status:"CURRENT",progress:9}]
+  vi.stubGlobal("fetch",async (_url:string,{body}:{body:string})=>{
+    const {variables:v} = JSON.parse(body)
+    if (v.type) return collection(v.type==="MANGA"?reading:[])
+    throw new Error("offline")
+  })
+  await expect(loadRecap("Demo",2026)).rejects.toMatchObject({error:{kind:"offline"}})
+})
