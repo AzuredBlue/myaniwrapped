@@ -276,7 +276,7 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
   const sources = new Map<Anime, Entry>()
   const months = Array<number>(13).fill(0)
   const bySeason: Record<Season, Anime[]> = { winter: [], spring: [], summer: [], fall: [] }
-  let minutes = 0, episodes = 0, undated = 0
+  let minutes = 0, episodes = 0, undated = 0, untimed = false
   for (const source of withoutImportDates(uniqueEntries(raw))) {
     const entry = reading ? {...source,media:{...source.media,episodes:source.media.chapters ?? null}} : source
     const { media: m, startedAt, completedAt, status, progress } = entry
@@ -308,7 +308,8 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
       else if (started && !finished && latest) volumes += entry.progressVolumes ?? 0
     } else {
       minutes += count * (m.duration ?? 0)
-      if (!measured || count && !m.duration) partial = true
+      if (!measured) partial = true
+      if (count && !m.duration) untimed = true
     }
     const useList = latest || !reading && status === "DROPPED"
     const fallback = !reading && status === "COMPLETED" && !completedAt.year ? progress : null
@@ -335,6 +336,8 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
       days.get(day)!.set(anime, seen.size)
     }
   }
+  // Without any lengths there are no hours to fall short.
+  if (minutes && untimed) partial = true
   const cards: Card[] = []
   const recap: Recap = { kind, name, year, cards, years: Array.from(years, ([year,count]) => ({ year,count })).sort((a,b) => b.year-a.year) }
   const total = shows.length, hours = Math.round(minutes / 60)

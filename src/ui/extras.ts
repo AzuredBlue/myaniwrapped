@@ -58,7 +58,8 @@ function opening(c: Extract<Mine, { id: "opening" }>, body: HTMLElement, verb: s
   const stage = box("stage", shape("cookie"), wall)
   vars(stage, { cols, lines: Math.max(1, Math.ceil(shows.length / cols)), lift: cols > 1 ? 0.5 : 0 })
   const h1 = el("h1", "", vars(el("span", "who", c.name + "’s"), { len: c.name.length + 2 }), " ", big(String(c.year)))
-  card(body, c.id, "", h1, stage, p("Everything you " + (c.mixed ? "watched and read" : verb) + " in " + c.year + ", whenever it came out.", "small"))
+  card(body, c.id, "", h1, stage, p("Everything you " + (c.mixed ? "watched and read" : verb) + " in " + c.year + ", whenever it came out." +
+    (c.bare ? " Some details were unavailable. Missing covers show titles instead." : ""), "small"))
 }
 
 function damage(c: Extract<Mine, { id: "damage" }>, body: HTMLElement, kind: string, verb: string) {

@@ -1,3 +1,4 @@
+import { kitsuPicture } from "./kitsu"
 import type { Summary } from "./types"
 
 const record = (v: unknown, keys: string): v is Record<string, unknown> =>
@@ -8,7 +9,7 @@ const integer = (v: unknown, min: number, max: number) =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= max
 
 const picture = (v: unknown) =>
-  typeof v === "string" && /^$|^https:\/\/s4\.anilist\.co\/[a-zA-Z0-9._/-]{1,512}$/.test(v)
+  typeof v === "string" && (/^$|^https:\/\/s4\.anilist\.co\/[a-zA-Z0-9._/-]{1,512}$/.test(v) || kitsuPicture.test(v))
 
 function valid(v: unknown): v is Summary {
   if (!v || typeof v !== "object") return false

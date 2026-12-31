@@ -1,3 +1,4 @@
+import { kitsuPicture } from "../lib/kitsu"
 import type { Anime } from "../lib/types"
 
 export const site = "MyAniWrapped"
@@ -57,12 +58,12 @@ export function scroller(content: HTMLElement) {
   }
   return all
 }
-/** Where AniList keeps this. Hidden titles have id 0 and no page. */
+/** Where AniList keeps this. Hidden titles have id 0 and those AniList did not answer for are below it. Neither has a page. */
 export const page = (kind: "anime" | "manga" | "character" | "staff", id: number) =>
   "https://anilist.co/" + kind + "/" + id
 /** A link to AniList in a new tab. Without an id it is a plain element with the same look. */
 export function link(kind: "anime" | "manga" | "character" | "staff", id: number, cls = "", ...children: (Node | string)[]) {
-  if (!id) return box(cls, ...children)
+  if (id <= 0) return box(cls, ...children)
   const a = el("a", cls, ...children)
   a.href = page(kind, id)
   a.target = "_blank"
@@ -76,7 +77,7 @@ export function paint(holder: HTMLElement, a: Pick<Anime, "title" | "cover" | "c
   if (a.color) holder.style.setProperty("--own", a.color)
   const image = el("img")
   image.alt = ""
-  image.crossOrigin = "anonymous"
+  if (!kitsuPicture.test(a.cover)) image.crossOrigin = "anonymous"
   image.decoding = "async"
   image.draggable = false
   // Some titles only have a wide picture. It stays whole and sharp, on a blurred copy that fills the cover.
@@ -106,7 +107,7 @@ export function paint(holder: HTMLElement, a: Pick<Anime, "title" | "cover" | "c
 /** A cover that opens its AniList page. `thumb` picks the smaller file, for covers up to about 110px wide. */
 export function cover(a: Anime, thumb = false) {
   const holder = link(a.kind, a.id, "cv")
-  if (a.id) holder.setAttribute("aria-label", a.title + ", on AniList")
+  if (a.id > 0) holder.setAttribute("aria-label", a.title + ", on AniList")
   else {
     holder.setAttribute("role", "img")
     holder.setAttribute("aria-label", a.title)

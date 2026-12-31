@@ -1,6 +1,7 @@
 import { gzipSync } from "node:zlib"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import media from "../src/lib/demo-media.json"
+import { decodeSummary, encodeSummary } from "../src/lib/share"
 import { limits, readExports, type SavedList } from "../src/lib/exports"
 let loadExport: typeof import("../src/lib").loadExport
 
@@ -30,6 +31,7 @@ test("an export gives scores out of 100, partial dates and plain notes", async (
   const list = await read(file(show(1,"Completed","0000-00-00","2026-02-00","Good<br />end &amp; more") + show(2,"Plan to Watch")))
   expect(list).toMatchObject({name:"Mika",manga:[]})
   expect(list.anime[0]).toEqual({id:1,status:"COMPLETED",progress:12,progressVolumes:undefined,score:80,notes:"Good end & more",
+    media:expect.objectContaining({title:{english:null,romaji:"A & <B>"},format:"TV",episodes:12}),
     startedAt:{},completedAt:{year:2026,month:2,day:null}})
   expect(list.anime[1].status).toBe("PLANNING")
   expect((await read(file(book))).manga[0]).toMatchObject({id:7,progress:20,progressVolumes:2,score:null,status:"CURRENT",completedAt:{}})
@@ -148,4 +150,108 @@ test("an AniDB list gets its biggest day from the log", async () => {
   const recap = await loadExport(await read(anidb(series(1,12,days) + series(2,1,["03.01.2026 20:00"]))),2026)
   expect(recap.cards.find(c => c.id === "damage")).toMatchObject({total:1,episodes:7})
   expect(recap.cards.find(c => c.id === "binge")).toMatchObject({date:"2026-01-03",episodes:6})
+})
+
+test("without AniList, a MyAnimeList recap comes from the file alone", async () => {
+  vi.stubGlobal("fetch",async () => { throw new TypeError("offline") })
+  const body = [1,2,3,4,5].map(id => show(id,"Completed","2026-01-05",`2026-0${id}-03`)
+    .replace("A & <B>",`Show ${id}`).replace("<my_watched","<series_type>Movie</series_type><series_episodes>12</series_episodes><my_watched")).join("")
+  const recap = await loadExport(await read(file(body + book.replace("<my_read_v","<manga_title><![CDATA[Book]]></manga_title><my_read_v"))),2026)
+  expect(recap.cards[0]).toMatchObject({id:"opening",bare:true})
+  // Nothing says how long they are, but the episodes are still exact.
+  expect(recap.cards.find(c => c.id === "damage")).toMatchObject({total:5,episodes:60,hours:0,partial:false,formats:[{key:"Movies",count:5}]})
+  const share = recap.cards.find(c => c.id === "share")!
+  expect(share.id === "share" && share.summary.top.map(t => t.title)).toEqual(["Show 5","Show 4","Show 3"])
+  expect(JSON.stringify(recap)).toContain('"Book"')
+  await recap.more?.(() => { throw new Error("nothing to add") })
+})
+
+test("without the ids or AniList, an AniDB recap comes from the file alone", async () => {
+  const send = vi.fn(async () => new Response("",{status:503}))
+  vi.stubGlobal("fetch",send)
+  const days = [...Array(6).fill("03.01.2026 20:00"),"04.01.2026 20:00"]
+  const more = "<TypeName>Web</TypeName><StartDate>03.10.2024</StartDate><NameEnglish>English</NameEnglish>"
+  const body = anidb(series(1,12,days).replace("</anime>",more + "</anime>").replaceAll("</episode>","<EpLength>25</EpLength></episode>")
+    + series(2,1,["05.01.2026 20:00"]).replace("</anime>","<Hentai>1</Hentai></anime>"))
+  const recap = await loadExport(await read(body),2026)
+  expect(send.mock.calls.map((c: any) => new URL(c[0]).host)).toEqual(["raw.githubusercontent.com","kitsu.app"])
+  expect(recap.cards.find(c => c.id === "damage")).toMatchObject({total:2,episodes:8,hours:3})
+  expect(recap.cards.find(c => c.id === "binge")).toMatchObject({date:"2026-01-03",episodes:6,minutes:150,shows:[{anime:{title:"English",format:"ONAs",releaseYear:2024}}]})
+  expect(JSON.stringify(recap)).not.toContain("A <b>")
+})
+
+test("titles found before AniList went away keep their covers", async () => {
+  let asked = 0
+  vi.stubGlobal("fetch",async (url: string, {body}: {body:string}) => {
+    if (url.includes("kitsu") || asked++) throw new TypeError("offline")
+    return Response.json({data:{Page:{media:JSON.parse(body).variables.ids.map((idMal:number) =>
+      ({...media[0],isAdult:false,idMal,id:idMal+1000,episodes:12,duration:24}))}}},{headers:{"X-RateLimit-Remaining":"28"}})
+  })
+  const recap = await loadExport(await read(file(Array.from({length:60},(_,i) => show(i+1)).join(""))),2026)
+  expect(recap.cards[0]).toMatchObject({id:"opening",bare:true})
+  expect(recap.cards.find(c => c.id === "damage")).toMatchObject({total:60})
+})
+
+test("an AniList that never answers is given up on", async () => {
+  vi.useRealTimers()
+  vi.useFakeTimers({ now: new Date(2026,11,1), toFake: ["Date","setTimeout","clearTimeout"] })
+  vi.stubGlobal("fetch",(url: string, {signal}: {signal:AbortSignal}) => url.includes("kitsu") ? Promise.reject(new TypeError("offline")) :
+    new Promise((_,fail) => signal.addEventListener("abort",() => fail(signal.reason))))
+  const list = await read(file(show(1)))
+  const recap = loadExport(list,2026)
+  await vi.advanceTimersByTimeAsync(20000)
+  expect((await recap).cards[0]).toMatchObject({bare:true})
+})
+
+test("while AniList is away, covers and genres come from Kitsu", async () => {
+  const asked: string[] = []
+  const cover = (id: number) => `https://media.kitsu.app/anime/poster_images/${id}/large.jpg`
+  vi.stubGlobal("fetch",async (url: string) => {
+    if (url.includes("anilist.co")) throw new TypeError("offline")
+    const { pathname, searchParams:q } = new URL(url)
+    asked.push(pathname.split("/").at(-1)!)
+    if (pathname.endsWith("mappings")) return Response.json({data:[[1,900],[1,101],[2,102],[3,103],[4,104],[5,105]].map(([mal,id]) =>
+      ({id:"1",attributes:{externalId:String(mal)},relationships:{item:{data:{type:"anime",id:String(id)}}}}))})
+    expect(q.get("filter[id]")!.split(",").sort()).toEqual(["101","102","103","104","105"])
+    return Response.json({data:[101,102,103,104,105].map(id => ({id:String(id),relationships:{categories:{data:[{id:"1"},{id:"2"}]}},attributes:{
+      posterImage:{large:id === 104 ? "javascript:alert(1)" : cover(id)},averageRating:"60.4",episodeLength:24,startDate:"2020-04-01",ageRating:id === 105 ? "R18" : "PG"}})),
+      included:[{id:"1",attributes:{title:"Science Fiction"}},{id:"2",attributes:{title:"Gunfights"}}]})
+  })
+  const recap = await loadExport(await read(file([1,2,3,4,5].map(id => show(id).replace("A & <B>",`Show ${id}`)).join(""))),2026)
+  expect(asked).toEqual(["mappings","anime"])
+  const opening = recap.cards.find(c => c.id === "opening")!
+  expect(opening.id === "opening" && opening.covers.map(a => [a.title,a.cover])).toEqual([["Show 1",cover(101)],["Show 2",cover(102)],["Show 3",cover(103)],["Show 4",""]])
+  expect(recap.cards.find(c => c.id === "type")).toMatchObject({genres:[{name:"Sci-Fi",count:5}]})
+  expect(recap.cards.find(c => c.id === "damage")).toMatchObject({hours:24,partial:false})
+  expect(JSON.stringify(recap)).not.toContain("Show 5")
+  const share = recap.cards.find(c => c.id === "share")!
+  if (share.id === "share") expect(decodeSummary(encodeSummary(share.summary))).toEqual(share.summary)
+})
+
+test("an offline browser can use both exports without starting any requests", async () => {
+  const send = vi.fn()
+  vi.stubGlobal("navigator", {onLine:false})
+  vi.stubGlobal("fetch",send)
+  for (const xml of [file(show(1)), anidb(series(1,1,["03.01.2026 20:00"]))]) {
+    const recap = await loadExport(await read(xml),2026)
+    expect(recap.cards[0]).toMatchObject({id:"opening",bare:true})
+    expect(recap.more).toBeUndefined()
+    const card = recap.cards.find(c => c.id === "share")!
+    expect(card.id === "share" && decodeSummary(encodeSummary(card.summary))).toMatchObject({total:1})
+  }
+  expect(send).not.toHaveBeenCalled()
+})
+
+test("AniDB uses a known Kitsu id directly when AniList fails", async () => {
+  const urls: string[] = []
+  vi.stubGlobal("fetch",async (url:string) => {
+    urls.push(url)
+    if (url.startsWith("https://raw.")) return Response.json([{anidb_id:1,anilist_id:501,kitsu_id:265}])
+    if (url.includes("anilist.co")) return new Response("",{status:503})
+    return Response.json({data:[{id:"265",attributes:{episodeLength:26}}]})
+  })
+  const recap = await loadExport(await read(anidb(series(1,3,Array(3).fill("03.01.2026 20:00")))),2026)
+  expect(urls).toHaveLength(3)
+  expect(new URL(urls[2]).searchParams.get("filter[id]")).toBe("265")
+  expect(recap.cards.find(c => c.id === "damage")).toMatchObject({episodes:3,hours:1})
 })

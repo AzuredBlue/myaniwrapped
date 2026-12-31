@@ -321,7 +321,7 @@ function loading(progress: Progress, from?: HTMLElement) {
     from && { from: from.getBoundingClientRect() },
   )
   const waiting = progress.step === "waiting"
-  const label = p(origin === "anilist" ? "Reading your AniList entries." : "Looking up your titles on AniList.")
+  const label = p(origin === "anilist" ? "Reading your AniList entries." : "Looking up covers and details for your export.")
   label.setAttribute("role", "status")
   let point = 0
   if (progress.step === "history") {

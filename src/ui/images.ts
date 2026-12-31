@@ -1,4 +1,5 @@
 import type { Card, Summary } from "../lib/types"
+import { kitsuPicture } from "../lib/kitsu"
 import { site, el, popup, p, desktop, count, number } from "./dom"
 
 import { japanese } from "./fonts"
@@ -9,7 +10,7 @@ const tone = (h: number, l = 0.9, c = 0.085) => "oklch(" + l + " " + c + " " + h
 type Picture = { cover: string; title: string }
 function load(src: string) {
   return new Promise<HTMLImageElement | null>((resolve) => {
-    if (!src) return resolve(null)
+    if (!src || kitsuPicture.test(src)) return resolve(null)
     const img = new Image()
     const timer = setTimeout(() => resolve(null), 5000)
     img.crossOrigin = "anonymous"

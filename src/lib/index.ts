@@ -2,6 +2,7 @@ import { AniList, NotFound } from "./anilist"
 import { planningQuery, titlesById, titlesByMal, malUpcomingQuery, listQuery, activityQuery, mangaActivityQuery, latestMangaQuery, castQuery } from "./queries"
 import { limitCards, planningCards, buildStory, repeating, needsHistory, place, touched, uniqueEntries, withoutImportDates, type Entry, type Activity } from "./stats"
 import { tropes, voiceCard, type Cast, type Favourites } from "./extras"
+import { fromKitsu } from "./kitsu"
 import type { SavedEntry, SavedList } from "./exports"
 import type { Anime, Recap, RecapError, LoadOptions } from "./types"
 
@@ -107,7 +108,8 @@ async function readList(name: string, type: "ANIME" | "MANGA", start: number, op
   }
 }
 
-async function castOf(shows: Anime[], signal?: AbortSignal) {
+async function castOf(all: Anime[], signal?: AbortSignal) {
+  const shows = all.filter(a => a.id > 0)
   if (shows.length < 3 || shows.length > 200) return []
   const requests = []
   for (let i=0; i<shows.length; i+=50) {
@@ -186,40 +188,62 @@ export async function loadRecap(input: string, year: number, options: LoadOption
   }
 }
 
-/** AniDB ids with their AniList ones, from a public list on GitHub. It is fetched whole, so nobody learns which ones were needed. */
-let anidbIds: Promise<Map<number, number>> | undefined
-const fromAnidb = () => anidbIds ??= fetch("https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json", { referrerPolicy: "no-referrer" })
+/** AniDB ids with their AniList and Kitsu ones, from a public list on GitHub. It is fetched whole, so nobody learns which ones were needed. */
+type Ids = Record<"anilist" | "kitsu", Map<number, number>>
+let anidbIds: Promise<Ids> | undefined
+const fromAnidb = () => anidbIds ??= fetch("https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json", { referrerPolicy: "no-referrer", signal: AbortSignal.timeout(8000) })
   .then(async response => {
     const rows: unknown = response.ok && await response.json()
     if (!Array.isArray(rows)) throw new Error("No AniDB ids")
     const id = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) > 0
-    return new Map(rows.flatMap((r): [number, number][] => id(r?.anidb_id) && id(r?.anilist_id) ? [[r.anidb_id, r.anilist_id]] : []))
+    const to = (site: string) => new Map(rows.flatMap((r): [number, number][] => id(r?.anidb_id) && id(r?.[site]) ? [[r.anidb_id, r[site]]] : []))
+    return { anilist: to("anilist_id"), kitsu: to("kitsu_id") }
   }).catch(error => {
     anidbIds = undefined
     throw error
   })
 
+const offline = () => globalThis.navigator?.onLine === false
 const yearsOf = (e: SavedEntry) => new Set([e.startedAt.year, e.completedAt.year, ...(e.log ?? []).map(l => new Date(l.at * 1000).getFullYear())])
 
-/** The titles dated in the year, looked up on AniList. Nothing else in an export can be placed in one. */
-async function lookUp(list: SavedEntry[], type: "ANIME" | "MANGA", year: number, options: LoadOptions, ids?: Map<number, number>) {
+/** The titles dated in the year, looked up on AniList. Nothing else in an export can be placed in one.
+ *  While AniList cannot be reached, they come from the file and Kitsu instead, with an id below 0. Without `ids` (null) nothing asks AniList. */
+async function lookUp(list: SavedEntry[], type: "ANIME" | "MANGA", year: number, options: LoadOptions, ids?: Ids | null) {
   const dated = list.flatMap(e => {
-    const id = ids ? ids.get(e.id) : e.id
-    return id && e.status !== "PLANNING" && yearsOf(e).has(year) ? [{ ...e, id }] : []
+    const id = ids ? ids.anilist.get(e.id) : e.id
+    return id && e.status !== "PLANNING" && yearsOf(e).has(year) ? [{ ...e, id, own: e.id }] : []
   })
   const chunks = Array.from({ length: Math.ceil(dated.length / 50) }, (_, i) => dated.slice(i * 50, i * 50 + 50))
-  const pages = await Promise.all(chunks.map(chunk => client.request<{Page:{media:(Entry["media"] & {idMal:number})[]}}>(ids ? titlesById : titlesByMal,
-    { ids: chunk.map(e => e.id), type, reading: type === "MANGA" }, options)))
-  const media = new Map(pages.flatMap(p => p.Page.media).map(m => [ids ? m.id : m.idMal, m]))
+  const media = new Map<number, Entry["media"]>()
+  // Bound the entire lookup, including queued requests and rate-limit waits.
+  const controller = new AbortController()
+  const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal
+  const timer = setTimeout(() => controller.abort(), 15000)
+  let bare = (offline() || ids === null) && dated.length > 0
+  try {
+    if (!bare) await Promise.all(chunks.map(async chunk => {
+      const { Page } = await client.request<{Page:{media:(Entry["media"] & {idMal:number})[]}}>(ids ? titlesById : titlesByMal,
+        { ids: chunk.map(e => e.id), type, reading: type === "MANGA" }, { ...options, signal })
+      for (const m of Page.media) media.set(ids ? m.id : m.idMal, m)
+    }))
+  } catch {
+    options.signal?.throwIfAborted()
+    bare = true
+  } finally {
+    clearTimeout(timer)
+    controller.abort()
+  }
+  const spare = bare && !offline() ? await fromKitsu(ids === undefined ? type === "ANIME" ? "myanimelist/anime" : "myanimelist/manga" : "anidb",
+    dated.filter(e => !media.has(e.id)).map(e => e.own), ids?.kitsu, options.signal) : undefined
   const entries: Entry[] = [], log: Activity[] = []
-  for (const { id, log: watched, ...e } of dated) {
-    const m = media.get(id)
+  for (const { id, own, log: watched, media: saved, ...e } of dated) {
+    const m = media.get(id) ?? (bare ? { ...saved, ...spare?.get(own), isAdult: saved.isAdult || !!spare?.get(own)?.isAdult, id: -own } : undefined)
     if (!m) continue
     // MyAnimeList does not say when an entry changed, so only this year's progress is known to be this year's.
     entries.push({ ...e, media: m, updatedAt: watched?.at(-1)?.at ?? Date.now() / 1000 })
     for (const { episode, at } of watched ?? []) log.push({ media: { id: m.id }, createdAt: at, status: "watched episode", progress: String(episode) })
   }
-  return { entries, log }
+  return { entries, log, bare }
 }
 
 /** The same recap from exported files. */
@@ -230,10 +254,14 @@ export async function loadExport(list: SavedList, year: number, options: LoadOpt
   const settings = { now: Date.now(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, complete }
   try {
     options.onProgress?.({ step: "list" })
-    const ids = complete ? await fromAnidb() : undefined
-    const [shows, manga] = await Promise.all([lookUp(list.anime,"ANIME",year,options,ids), lookUp(list.manga,"MANGA",year,options)])
+    signal?.throwIfAborted()
+    const ids = complete && !offline() ? await fromAnidb().catch(() => null) : undefined
+    signal?.throwIfAborted()
+    const mapping = complete && !ids?.anilist.size ? null : ids
+    const [shows, manga] = await Promise.all([lookUp(list.anime,"ANIME",year,options,mapping), lookUp(list.manga,"MANGA",year,options)])
     signal?.throwIfAborted()
     const { recap, visible } = buildStory(list.name, year, shows.entries, shows.log, { ...settings, manga: manga.entries })
+    if (shows.bare || manga.bare) recap.cards = recap.cards.map(c => c.id === "opening" ? { ...c, bare:true } : c)
     // Leaves room for the voices, which come later.
     if (complete) recap.cards = limitCards(recap.cards,18)
     if (!recap.cards.length) {
@@ -243,7 +271,7 @@ export async function loadExport(list: SavedList, year: number, options: LoadOpt
       throw new RecapFailure({ kind:"empty-year", year,
         years:Array.from(years,([year,count]) => ({year,count})).sort((a,b) => b.year-a.year) })
     }
-    if (recap.kind === "anime") recap.more = async onUpdate => {
+    if (recap.kind === "anime" && !shows.bare && !manga.bare) recap.more = async onUpdate => {
       let { cards } = recap
       const update = (next: Recap["cards"]) => {
         if (signal?.aborted) return

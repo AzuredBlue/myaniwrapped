@@ -34,7 +34,7 @@ export interface Note { anime: Anime; text: string; side: "better" | "mid" | "wo
 export interface VoicePick { id: number; name: string; image: string; shows: number; roles: { id: number; character: string; image: string; anime: Anime }[] }
 
 export type Card =
-  | { id: "opening"; name: string; year: number; covers: Anime[]; undated: number; mixed?: boolean }
+  | { id: "opening"; name: string; year: number; covers: Anime[]; undated: number; mixed?: boolean; bare?: boolean /* AniList could not be reached, so some covers and details are missing */ }
   | { id: "damage"; kind: Kind; undated?: number; partial?: boolean /* say "at least" */; volumes?: number; total: number; outcomes: Record<Outcome, number>; formats: { key: FormatKey; count: number }[]; episodes: number; hours: number }
   | { id: "seasons"; kind: Kind; best: Season | null; seasons: Record<Season, Anime[]>; bestMonth: { month: number; count: number } | null }
   | { id: "type"; kind: Kind; total: number; genres: { name: string; count: number }[]; tropes: { name: string; count: number }[] }

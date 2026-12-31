@@ -3,6 +3,8 @@ import type { Entry } from "./stats"
 export type Site = "mal" | "anidb"
 export interface SavedEntry extends Pick<Entry, "status" | "progress" | "progressVolumes" | "score" | "notes" | "createdAt" | "startedAt" | "completedAt"> {
   id: number
+  /** What the file itself says about the title, for when AniList cannot be reached. */
+  media: Omit<Entry["media"], "id">
   /** When each episode was watched, in seconds. Only AniDB keeps this. */
   log?: { episode: number; at: number }[]
 }
@@ -189,6 +191,13 @@ const sensible = (year: number, month: number, day: number) => {
   return year >= 1950 && year <= now + 1 && month <= 12 && day <= (month ? new Date(year, month, 0).getDate() : 0)
 }
 
+const kinds: Record<string, string> = { movie: "MOVIE", ova: "OVA", ona: "ONA", web: "ONA", special: "SPECIAL", "tv special": "SPECIAL",
+  music: "MUSIC", "music video": "MUSIC", cm: "MUSIC", pv: "MUSIC" }
+const about = (title: string | undefined, format: string, rest: Partial<Entry["media"]>): SavedEntry["media"] => ({
+  title: { english: null, romaji: plain(title).slice(0, 300) }, format, isAdult: false, genres: [], meanScore: null,
+  coverImage: { extraLarge: "", color: null }, ...rest })
+const kind = (type = "") => Object.hasOwn(kinds, type.toLowerCase()) ? kinds[type.toLowerCase()] : "TV"
+
 function mal() {
   const list: SavedList = { site: "mal", name: "You", anime: [], manga: [] }
   /** Unknown parts are zeros, as in 2026-04-00. */
@@ -199,8 +208,8 @@ function mal() {
   const shared = ["my_start_date", "my_finish_date", "my_score", "my_status", "my_comments"]
   return {
     list,
-    wanted: { user_info: [], myinfo: ["user_name"], anime: ["series_animedb_id", "my_watched_episodes", ...shared],
-      manga: ["manga_mangadb_id", "series_mangadb_id", "my_read_chapters", "my_read_volumes", ...shared] },
+    wanted: { user_info: [], myinfo: ["user_name"], anime: ["series_animedb_id", "series_title", "series_type", "series_episodes", "my_watched_episodes", ...shared],
+      manga: ["manga_mangadb_id", "series_mangadb_id", "manga_title", "series_title", "manga_chapters", "manga_volumes", "my_read_chapters", "my_read_volumes", ...shared] },
     found(record: string, f: Fields) {
       if (record === "user_info") refuse("template") // AniDB's xml-plain has the same root
       if (record === "myinfo") return void (list.name = named(f.get("user_name")))
@@ -208,15 +217,20 @@ function mal() {
       const id = whole(manga ? f.get("manga_mangadb_id") ?? f.get("series_mangadb_id") : f.get("series_animedb_id"), 1e9)
       const status = statuses.get((f.get("my_status") ?? "").toLowerCase())
       if (!id || !status) return
+      const progress = whole(f.get(manga ? "my_read_chapters" : "my_watched_episodes"))
+      const completed = status === "COMPLETED" ? progress : 0
       list[manga ? "manga" : "anime"].push({
         id, status,
-        progress: whole(f.get(manga ? "my_read_chapters" : "my_watched_episodes")),
+        progress,
         progressVolumes: manga ? whole(f.get("my_read_volumes")) : undefined,
         // Cards compare scores out of 100.
         score: whole(f.get("my_score"), 10) * 10 || null,
         notes: decode((f.get("my_comments") ?? "").replace(/<[^<>]{0,200}>/g, " ")).trim() || null,
         startedAt: date(f.get("my_start_date")),
         completedAt: date(f.get("my_finish_date")),
+        media: manga ? about(f.get("manga_title") ?? f.get("series_title"), "MANGA",
+          { chapters: whole(f.get("manga_chapters")) || completed || null, volumes: whole(f.get("manga_volumes")) || null })
+          : about(f.get("series_title"), kind(f.get("series_type")), { episodes: whole(f.get("series_episodes")) || completed || null }),
       })
     },
     done: () => list,
@@ -226,7 +240,7 @@ function mal() {
 /** AniDB lists files, so what was watched when has to be put together from them. */
 function anidb() {
   const list: SavedList = { site: "anidb", name: "You", anime: [], manga: [] }
-  type Show = { score: number | null; total: number; added: number; episodes: Map<number, number> }
+  type Show = { score: number | null; total: number; added: number; episodes: Map<number, number>; lengths: number[]; media: SavedEntry["media"] }
   const shows = new Map<number, Show>()
   const episodes = new Map<number, { show: Show; number: number }>()
   /** As in 24.12.2026 21:30, in seconds. */
@@ -243,13 +257,16 @@ function anidb() {
   }
   return {
     list,
-    wanted: { user_info: ["UserName"], anime: ["AnimeID", "Eps", "MyVote", "MyTempVote"], episode: ["AnimeID", "EpID", "EpNo", "MyEpWatched"],
+    wanted: { user_info: ["UserName"], anime: ["AnimeID", "Name", "NameEnglish", "TypeName", "StartDate", "Rating", "Hentai", "Eps", "MyVote", "MyTempVote"], episode: ["AnimeID", "EpID", "EpNo", "EpLength", "MyEpWatched"],
       file: ["EpID", "ViewDate", "ListDate", "MyWatched"] },
     found(record: string, f: Fields) {
       if (record === "user_info") return void (list.name = named(f.get("UserName")))
       if (record === "anime") {
-        const id = whole(f.get("AnimeID"), 1e9)
-        if (id && !shows.has(id)) shows.set(id, { score: vote(f.get("MyVote")) ?? vote(f.get("MyTempVote")), total: whole(f.get("Eps")), added: 0, episodes: new Map() })
+        const id = whole(f.get("AnimeID"), 1e9), out = time(f.get("StartDate")), day = new Date(out * 1000)
+        if (id && !shows.has(id)) shows.set(id, { score: vote(f.get("MyVote")) ?? vote(f.get("MyTempVote")), total: whole(f.get("Eps")), added: 0, episodes: new Map(), lengths: [],
+          media: about(f.get("NameEnglish") || f.get("Name"), kind(f.get("TypeName")), { episodes: whole(f.get("Eps")) || null,
+            isAdult: f.get("Hentai") === "1", meanScore: vote(f.get("Rating")),
+            startDate: out ? { year: day.getFullYear(), month: day.getMonth() + 1, day: day.getDate() } : {} }) })
         if (shows.size > limits.entries) refuse("large")
         return
       }
@@ -258,6 +275,8 @@ function anidb() {
         const show = shows.get(whole(f.get("AnimeID"), 1e9)), number = whole(f.get("EpNo"), 9999)
         if (!show || !number) return
         episodes.set(whole(f.get("EpID"), 1e9), { show, number })
+        const minutes = whole(f.get("EpLength"), 600)
+        if (minutes) show.lengths.push(minutes)
         if (f.get("MyEpWatched") === "1" && !show.episodes.has(number)) show.episodes.set(number, 0)
         return
       }
@@ -288,7 +307,8 @@ function anidb() {
         }
         // Without every date there is no telling when it began or ended, but the log still counts.
         const whole = dated.length > 0 && dated.length === log.length
-        list.anime.push({ id, status: complete ? "COMPLETED" : "CURRENT", progress: log.length, score: show.score, notes: null,
+        const media = { ...show.media, duration: Math.round(show.lengths.reduce((a, b) => a + b, 0) / show.lengths.length) || null }
+        list.anime.push({ id, media, status: complete ? "COMPLETED" : "CURRENT", progress: log.length, score: show.score, notes: null,
           createdAt: show.added || null, startedAt: whole ? date(dated[0].at) : {}, completedAt: whole && complete ? date(dated.at(-1)!.at) : {}, log: dated })
       }
       return list
