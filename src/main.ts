@@ -24,6 +24,19 @@ let name = "",
   year = usual,
   controller: AbortController | undefined,
   timer: number | undefined
+/** A phone on its side is too low for the cards, so it gets the wide layout, scaled down to fit. */
+const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')!
+const upright = viewport.content
+function turned() {
+  const side = matchMedia("(pointer: coarse)").matches && Math.min(window.screen.width, window.screen.height) < 600 &&
+    window.screen.orientation?.type.startsWith("landscape")
+  // Already in place: measuring again would only round it back and forth.
+  if (side && viewport.content !== upright && innerHeight >= 600) return
+  viewport.content = side ? "width=" + Math.max(900, Math.ceil((612 * innerWidth) / innerHeight)) : upright
+}
+addEventListener("resize", turned)
+turned()
+
 // Where the list comes from: AniList itself, or a file exported from another site.
 let origin: "anilist" | Site = "anilist"
 const exported: Partial<Record<Site, SavedList>> = {}

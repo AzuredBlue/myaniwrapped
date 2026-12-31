@@ -1757,7 +1757,7 @@
   }
   .book,
   .book:first-child {
-    --cw: min(calc((100cqw - calc(20 * var(--px)) * (var(--n) - 1)) * var(--w) / var(--sum)), calc(47cqh * var(--w) / 1.5));
+    --cw: min(calc((100cqw - calc(20 * var(--px)) * (var(--n) - 1)) * var(--w) / var(--sum)), calc(46cqh * var(--w) / 1.5));
     display: grid;
     align-content: end;
     gap: calc(10 * var(--px));

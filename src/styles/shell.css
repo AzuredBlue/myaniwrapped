@@ -126,7 +126,7 @@ a {
   padding: 10px;
   border-radius: inherit;
   background: var(--sc);
-  -webkit-line-clamp: 6;
+  -webkit-line-clamp: 6 !important;
 }
 
 /* Bottom bar and progress */
@@ -2003,6 +2003,11 @@ button.quiet {
     min-height: calc(74 * var(--px));
     -webkit-line-clamp: 2;
     align-content: start;
+  }
+  /* Taller than its lines, Chromium would show the ones that were cut. */
+  .podium:not(.crowd)[data-first] .place > .title {
+    min-height: 2.4em;
+    margin-bottom: calc(74 * var(--px) - 2.4em);
   }
   .podium:not(.crowd) .title {
     font-size: calc(19 * var(--px)) !important;
