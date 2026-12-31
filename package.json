@@ -1,0 +1,22 @@
+{
+  "name": "myaniwrapped",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.0",
+    "vitest": "^3.2.6"
+  },
+  "dependencies": {
+    "@fontsource-variable/google-sans-flex": "^6.0.2",
+    "@fontsource/klee-one": "^6.0.1",
+    "@fontsource/zen-kaku-gothic-new": "^6.0.1"
+  }
+}
