@@ -72,7 +72,7 @@ export function link(kind: "anime" | "manga" | "character" | "staff", id: number
 }
 /** Shows the title's own color first, then the picture once it is decoded. */
 export function paint(holder: HTMLElement, a: Pick<Anime, "title" | "cover" | "color">, thumb = false) {
-  holder.title = a.title
+  holder.dataset.tip = a.title
   if (a.color) holder.style.setProperty("--own", a.color)
   const image = el("img")
   image.alt = ""
@@ -97,6 +97,7 @@ export function cover(a: Anime, thumb = false) {
     holder.setAttribute("role", "img")
     holder.setAttribute("aria-label", a.title)
   }
+  if (a.score) holder.dataset.gave = "You gave it " + a.score
   return paint(holder, a, thumb)
 }
 /** The same cover as a button, for picking one. */
@@ -114,4 +115,44 @@ export const longest = (name: string) =>
 export const title = (a: Anime) => {
   const name = el("b", "title", a.title)
   return a.label ? box("named", name, el("span", "label", a.label)) : name
+}
+
+/** The name of the cover under the mouse or the focus, in the colors of its card. */
+export function tips() {
+  const tip = box("tooltip")
+  tip.popover = "manual"
+  tip.setAttribute("aria-hidden", "true") // the covers carry the same words as their label
+  document.body.append(tip)
+  let on: HTMLElement | null = null
+  const hide = () => {
+    on = null
+    if (tip.matches(":popover-open")) tip.hidePopover()
+  }
+  const show = (target: EventTarget | null) => {
+    const holder = (target as Element).closest?.<HTMLElement>("[data-tip]") ?? null
+    if (holder === on) return
+    hide()
+    if (!holder) return
+    on = holder
+    const { tip: name, gave } = holder.dataset
+    tip.replaceChildren(el("b", "", name!), ...(gave ? [p(gave)] : []))
+    const colors = getComputedStyle(holder)
+    tip.style.background = colors.getPropertyValue("--on")
+    tip.style.color = colors.getPropertyValue("--pc")
+    tip.showPopover()
+    const at = holder.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = tip
+    const below = at.top < h + 16
+    const x = at.x + at.width / 2, left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2))
+    tip.style.left = left + "px"
+    tip.style.top = (below ? at.bottom + 10 : at.top - h - 10) + "px"
+    tip.style.transformOrigin = x - left + "px " + (below ? "0" : "100%")
+  }
+  addEventListener("pointerover", (e) => e.pointerType === "mouse" && show(e.target))
+  addEventListener("focusin", (e) => (e.target as Element).matches(":focus-visible") && show(e.target))
+  addEventListener("focusout", hide)
+  addEventListener("keydown", (e) => e.key === "Escape" && hide())
+  for (const type of ["pointerdown", "scroll", "resize", "blur"]) addEventListener(type, hide, true)
+  document.documentElement.addEventListener("pointerleave", hide)
+  // A cover can also go away under a mouse that stays still.
+  new MutationObserver(() => on && !on.isConnected && hide()).observe(document.querySelector("main")!, { childList: true, subtree: true })
 }

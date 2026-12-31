@@ -14,6 +14,12 @@
     --px: min(calc(1px + (100vw - 1440px) * 0.00046), calc(100dvh / 860), 1.21px);
   }
 }
+/* Less on short ones, so nobody has to scroll. */
+@media (min-width: 900px) and (min-height: 600px) and (max-height: 780px) {
+  :root {
+    --px: max(0.88px, calc(100dvh / 780));
+  }
+}
 /* Give an element class "pop" and --i (0, 1, 2…) and it springs in, in that order, the first time a
    card is shown. Only the start is set, so any scale, rotate or transform of its own stays. */
 @media (prefers-reduced-motion: no-preference) {
@@ -73,7 +79,31 @@ a {
 }
 @media (hover: hover) {
   :is(a, button).cv:hover {
-    scale: 1.04;
+    scale: 1.06;
+    z-index: 2;
+  }
+}
+/* What a cover is, in place of the grey box browsers show. */
+.tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  border: 0;
+  max-width: min(320px, 80vw);
+  padding: 9px 16px;
+  border-radius: 18px;
+  font-size: max(15px, calc(17 * var(--px)));
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+}
+.tooltip p {
+  font-size: max(14px, calc(15 * var(--px)));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tooltip:popover-open {
+    animation: pop-in 0.4s var(--spring);
   }
 }
 /* A cover starts as its own color. */
@@ -189,6 +219,10 @@ button.down {
   border-width: 0 4px 4px 0;
   rotate: 45deg;
   translate: 0 -3px;
+}
+.down.right::after {
+  rotate: -45deg;
+  translate: -3px 0;
 }
 .down.off {
   opacity: 0;
@@ -592,10 +626,22 @@ button.choice.right {
   color: white;
   scale: 1.06;
 }
+button.choice {
+  transition:
+    clip-path 0.5s var(--spring),
+    scale 0.5s var(--spring),
+    opacity 0.25s;
+}
 button.choice.other,
 button.choice.wrong:disabled {
-  opacity: 0.45;
+  opacity: 0;
   scale: 0.92;
+}
+button.choice.wrong {
+  transition-delay: 0s, 0s, 0.5s;
+}
+button.choice > span {
+  display: inline-block;
 }
 @media (prefers-reduced-motion: no-preference) {
   button.choice.wrong {
@@ -1016,32 +1062,61 @@ button.choice.wrong:disabled {
   translate: none;
   width: min(46%, 28dvh);
 }
+/* One row to move through sideways, so both sides of the year stand next to each other. */
 .said {
-  display: flex;
-  flex-direction: column;
-  gap: 30px;
-  padding-bottom: 26px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  flex: 1 0 auto !important;
+  align-items: start;
+  align-content: safe center;
+  justify-content: safe center;
+  gap: 28px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--edge);
+  scrollbar-width: none;
+  margin-inline: calc(-1 * var(--edge));
+  padding: 6px var(--edge) 12px;
+}
+.said:focus {
+  outline: none;
 }
 .group {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
+  flex: none;
+  display: grid;
+  grid-auto-flow: column;
+  align-items: start;
+  gap: 18px 24px;
 }
+/* Stays while the notes of its side go by. */
 .group h2 {
-  font-size: clamp(34px, 11cqw, 48px);
+  grid-column: 1/-1;
+  justify-self: start;
+  position: sticky;
+  left: 0;
+  font-size: clamp(32px, 9.4cqw, 48px);
   transform-origin: 0 50%;
-  margin-bottom: -6px;
 }
 .nt {
+  grid-row: 2;
+  scroll-snap-align: start;
+  width: min(82cqw, 420px);
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
-  gap: 24px;
+  gap: 14px;
   background: none;
+}
+.said:not(:has(.nt ~ .nt, .group + .group)) .nt {
+  width: min(100cqw - 2 * var(--edge), 460px);
 }
 .nt .frame {
   z-index: 1;
-  width: 88px;
+  width: min(110px, 13dvh);
   flex: none;
+  margin-left: 8px;
   rotate: -4deg;
 }
 .nt:nth-child(odd) .frame {
@@ -1052,15 +1127,14 @@ button.choice.wrong:disabled {
 }
 /* What was said comes out of the cover. */
 .bubble {
-  flex: 1;
+  width: 100%;
   display: grid;
   gap: 10px;
   /* Deeper than --pc, to stand out on a page of the same color. */
   background: oklch(0.84 0.09 var(--h));
   padding: 16px 20px;
   border-radius: 6px 30px 30px;
-  align-self: center;
-  transform-origin: 0 20px;
+  transform-origin: 0 0;
 }
 .nt.rest .bubble {
   background: var(--surface);
@@ -1335,6 +1409,31 @@ button.pick[aria-pressed="true"] {
   .fight:has(.feedback) .delta {
     display: none;
   }
+  .fight:has(.feedback) .take .title {
+    -webkit-line-clamp: 1;
+  }
+  .nt .frame {
+    width: 66px;
+  }
+  .nt {
+    gap: 8px;
+  }
+  .said {
+    padding-block: 2px;
+  }
+  .group {
+    row-gap: 10px;
+  }
+  .hand {
+    font-size: 18px;
+  }
+  .hand.long {
+    -webkit-line-clamp: 4;
+  }
+  .bubble {
+    padding: 12px 16px;
+    gap: 6px;
+  }
   .fight:has(.feedback) .take .frame {
     width: 55px;
   }
@@ -1595,13 +1694,22 @@ button.pick[aria-pressed="true"] {
   }
 
   .fight h1 {
-    font-size: clamp(calc(72 * var(--px)), 8vw, calc(118 * var(--px)));
+    font-size: min(8vw, calc(118 * var(--px)), 14dvh);
   }
+  /* The answer and Share stand beside the title, so the two titles get the height. */
   .fight .body {
-    gap: calc(18 * var(--px));
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    align-content: safe center;
+    gap: calc(22 * var(--px));
+  }
+  .fight .feedback {
+    align-self: center;
+    justify-self: start;
   }
   .takes {
-    flex: none;
+    grid-area: 2/1/3/-1;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
@@ -1629,7 +1737,7 @@ button.pick[aria-pressed="true"] {
     gap: calc(52 * var(--px));
   }
   .take .frame {
-    width: min(calc(166 * var(--px)), 21dvh);
+    width: min(calc(180 * var(--px)), 20dvh);
     margin-left: calc(34 * var(--px));
   }
   .score {
@@ -1654,7 +1762,7 @@ button.pick[aria-pressed="true"] {
     font-size: calc(19 * var(--px));
   }
   .fight .body > .btn {
-    align-self: start;
+    grid-area: 1/3;
     padding-inline: calc(42 * var(--px));
   }
 
@@ -1670,35 +1778,37 @@ button.pick[aria-pressed="true"] {
   .notes .copy h2 {
     font-size: clamp(calc(42 * var(--px)), 4.4vw, calc(64 * var(--px)));
   }
-  .body:has(> .said) {
-    justify-content: flex-start;
-  }
   .said {
-    display: block;
-    columns: 2;
-    column-gap: calc(64 * var(--px));
-    margin-block: auto;
-    padding: 0;
+    gap: calc(60 * var(--px));
   }
   .group {
-    break-inside: avoid;
-    gap: calc(22 * var(--px));
-    padding: calc(13 * var(--px)) 4px calc(13 * var(--px)) calc(14 * var(--px));
+    gap: calc(26 * var(--px)) calc(48 * var(--px));
   }
   .group h2 {
-    font-size: calc(43 * var(--px));
-    margin-bottom: 0;
+    font-size: calc(56 * var(--px));
   }
-  .said:not(:has(.group + .group)) {
-    columns: 1;
-    max-width: calc(760 * var(--px));
-    margin-inline: auto;
-  }
-  .nt {
+  .nt,
+  .said:not(:has(.nt ~ .nt, .group + .group)) .nt {
+    flex-direction: row;
+    width: calc(590 * var(--px));
     gap: calc(34 * var(--px));
   }
+  /* More than two: the next one peeks in. */
+  .said:has(.nt:nth-child(4), .group:nth-child(3), .group + .group .nt + .nt, .nt + .nt):has(.group + .group) .nt {
+    width: calc(540 * var(--px));
+  }
+  .said:not(:has(.nt ~ .nt, .group + .group)) .nt {
+    width: calc(760 * var(--px));
+  }
   .nt .frame {
-    width: calc(106 * var(--px));
+    width: calc(150 * var(--px));
+    margin-left: calc(6 * var(--px));
+  }
+  .bubble {
+    flex: 1;
+  }
+  .hand.long {
+    -webkit-line-clamp: 9;
   }
   .nt .badge {
     width: calc(72 * var(--px));

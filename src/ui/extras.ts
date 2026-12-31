@@ -113,20 +113,29 @@ function manga(c: Extract<Mine, { id: "manga" }>, body: HTMLElement) {
 }
 
 const signs: Record<Season, Shape> = { winter: "burst", spring: "clover", summer: "sunny", fall: "cookie" }
-/** The most covers in the largest size that fits: columns, and how many each season can show.
-    `label` is the least height of a row when the seasons are stacked, 0 when they stand side by side. */
-function pile(counts: number[], width: number, height: number, label: number, least: number) {
+/** Seasons stacked: the most covers in the largest size that fits, and how many each season can show.
+    `label` is the least height of a row. */
+type Fit = { cols: number; lines: number; size: number; most: number; each?: number[] }
+function pile(counts: number[], width: number, height: number, label: number, least: number): Fit {
   for (let most = Math.max(...counts, 1); ; most--) {
     let best = { cols: 1, lines: 1, size: 0, most }
     for (let cols = 1; cols <= 12; cols++) {
       const rows = counts.map((n) => Math.ceil(Math.min(n, most) / cols))
       let size = width / cols
-      if (label) while (size > 1 && rows.reduce((sum, n) => sum + Math.max(label, n * size * 1.5), 0) > height) size--
-      else size = Math.min(size, height / Math.max(...rows, 1) / 1.5)
+      while (size > 1 && rows.reduce((sum, n) => sum + Math.max(label, n * size * 1.5), 0) > height) size--
       if (size > best.size) best = { cols, lines: height / size / 1.5, size, most }
     }
     if (best.size >= least || most === 1) return best
   }
+}
+/** Seasons side by side: covers of one size, and a season with more of them gets a wider column. */
+function towers(counts: number[], width: number, height: number, label: number, largest: number, least: number): Fit {
+  for (let most = Math.max(...counts, 1); ; most--)
+    for (let size = Math.floor(largest); size >= least || most === 1; size--) {
+      const lines = Math.max(1, Math.floor(height / size / 1.5))
+      const each = counts.map((n) => Math.max(1, Math.ceil(Math.min(n, most) / lines)))
+      if (size <= 20 || each.reduce((sum, n) => sum + Math.max(label, n * size), 0) <= width) return { cols: 0, lines, size, most, each }
+    }
 }
 function seasons(c: Extract<Mine, { id: "seasons" }>, body: HTMLElement) {
   const all = Object.entries(c.seasons) as [Season, Anime[]][]
@@ -138,7 +147,7 @@ function seasons(c: Extract<Mine, { id: "seasons" }>, body: HTMLElement) {
     const w = from.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight), h = from.clientHeight
     const u = Math.max(1, w / 1240) // as --px in shell.css
     return desktop.matches
-      ? pile(counts, w / 4 - 43 * u, h * 0.82 - 160 * u, 0, 52)
+      ? towers(counts, w - 170 * u, h * 0.82 - 150 * u, 200 * u, 150 * u, 52)
       : pile(counts, w - 106, Math.max(260, h - 214), h < 600 ? 64 : 80, 34)
   }
   const draw = (best: ReturnType<typeof fit>) =>
@@ -146,10 +155,10 @@ function seasons(c: Extract<Mine, { id: "seasons" }>, body: HTMLElement) {
       const rest = shows.length - best.most
       const covers = box("pile", ...shows.slice(0, rest > 0 ? best.most - 1 : best.most).map((a) => cover(a, best.size <= 110)))
       if (rest > 0) covers.append(box("plus", "+" + (rest + 1)))
-      return pop(box("col" + (c.best === season ? " best" : ""),
+      return vars(pop(box("col" + (c.best === season ? " best" : ""),
         box("which", sticker(signs[season], "", el("b", "", String(shows.length))), el("h3", "", cap(season))),
-        covers), i)
-    })), { cols: best.cols, lines: best.lines.toFixed(2) })
+        covers), i), { each: best.each?.[i] ?? 0 })
+    })), { cols: best.cols, lines: best.lines.toFixed(2), size: best.size + "px" })
   let now = fit(), cols = draw(now)
   const month = c.bestMonth && whole(c.bestMonth.month)
   card(body, c.id, "",
@@ -159,7 +168,7 @@ function seasons(c: Extract<Mine, { id: "seasons" }>, body: HTMLElement) {
   new ResizeObserver(() => {
     if (!cols.isConnected) return
     const next = fit()
-    if (next.cols === now.cols && next.most === now.most && Math.abs(next.lines - now.lines) < 0.05) return
+    if (next.cols === now.cols && next.most === now.most && Math.abs(next.lines - now.lines) < 0.05 && (!next.each || next.size === now.size)) return
     now = next
     const fresh = draw(now)
     fresh.querySelectorAll(".pop").forEach((e) => e.classList.remove("pop"))
@@ -197,7 +206,7 @@ function studio(s: StudioPick, i: number, best: boolean) {
     box("who", vars(el("h3", "", s.name), { word: longest(s.name) }),
       el("p", "", s.count + " anime", ...(s.average != null ? [el("span", "avg", ", " + Number(s.average.toFixed(1)) + " average")] : [])),
       ...(tags.childElementCount ? [tags] : [])),
-    vars(box("strip3", ...s.shows.slice(0, 6).map((a) => cover(a, i > 0 || !desktop.matches))), { n: Math.min(6, s.shows.length) })), i)
+    vars(box("strip3", ...s.shows.slice(0, i ? 3 : 5).map((a) => cover(a, !desktop.matches))), { n: Math.min(i ? 3 : 5, s.shows.length) })), i)
 }
 
 function haul(c: Extract<Mine, { id: "haul" }>, body: HTMLElement) {
@@ -217,7 +226,7 @@ function digging(c: Extract<Mine, { id: "digging" }>, body: HTMLElement) {
   const parts: Node[] = [heading(
     !n ? "You got there in the end"
       : c.older > c.newer ? "Most of your " + c.year + " wasn’t from " + c.year
-        : c.older === c.newer ? "Old and new in " + c.year : "You kept up with " + c.year)]
+        : c.older === c.newer ? "Old and new in " + c.year : "You also went back in time")]
   if (n) {
     const ratio = box("ratio")
     for (const [amount, word] of [[c.older, "older"], [c.newer, "from " + c.year]] as const) {
@@ -226,7 +235,7 @@ function digging(c: Extract<Mine, { id: "digging" }>, body: HTMLElement) {
       part.style.flexGrow = String(amount)
       ratio.append(part)
     }
-    parts.push(ratio, vars(box("aged", ...c.shows.map((a, i) =>
+    parts.push(ratio, p(n < c.older ? "The " + n + " oldest, by the year they came out." : n === 1 ? "The only one from before " + c.year + "." : "The ones from before " + c.year + ", by the year they came out.", "small when"), vars(box("aged", ...c.shows.map((a, i) =>
       pop(box("yr", el("strong", "", String(a.releaseYear)), cover(a)), i))), { cols, lines: Math.ceil(n / cols), n }))
   }
   if (c.waited)
@@ -266,16 +275,17 @@ function voice(c: Extract<Mine, { id: "voice" }>, body: HTMLElement) {
   const [first, ...rest] = c.top
   const role = (r: VoicePick["roles"][number], i: number) => pop(box("part",
     cover(r.anime, true), face("character", r.id, r.character, r.image), box("", el("b", "", r.character), plain(r.anime))), i + 1)
-  const wave = (n: number) => vars(shape("sunny"), { ring: n })
+  const others = (v: VoicePick) => v.roles.slice(0, 4)
+  const wave = (n: number) => vars(shape("cookie"), { ring: n })
   card(body, c.id, "n" + c.top.length,
     heading("You heard this voice everywhere"),
-    box("speaker", wave(2), wave(1), face("staff", first.id, first.name, first.image, "sunny")),
+    box("speaker", wave(2), wave(1), face("staff", first.id, first.name, first.image, "cookie")),
     box("lead3", vars(el("h3", "", first.name), { len: first.name.length }), el("p", "", big(String(first.shows)), " anime")),
     box("parts", ...first.roles.slice(0, 4).map(role)),
     ...(rest.length ? [box("chorus", ...rest.map((v, i) => pop(box("singer o" + (i + 2),
-      face("staff", v.id, v.name, v.image, i ? "clover" : "cookie"),
-      box("", el("strong", "pos", "#" + (i + 2)), vars(el("h3", "", v.name), { word: longest(v.name) }), p(v.shows + " anime")),
-      box("heads", ...v.roles.slice(0, 4).map((r) => cover(r.anime, true)))), i + 5)))] : []))
+      face("staff", v.id, v.name, v.image, "cookie"),
+      box("", el("strong", "pos", "#" + (i + 2)), vars(el("h3", "", v.name), { word: longest(v.name) }), p(v.shows + " anime"), p("as " + others(v).map((r) => r.character).join(", "), "as")),
+      box("heads", ...others(v).map((r) => box("", face("character", r.id, r.character, r.image), el("b", "", r.character))))), i + 5)))] : []))
 }
 
 function gem(c: Extract<Mine, { id: "gem" }>, body: HTMLElement) {

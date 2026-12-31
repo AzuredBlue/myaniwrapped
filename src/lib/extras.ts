@@ -49,7 +49,7 @@ export function studioCard(shows: Anime[], sources: Map<Anime,Entry>, favourites
   }).filter(s => s.pick.count >= 2).sort(({pick:a},{pick:b}) => b.count-a.count || (b.average ?? 0)-(a.average ?? 0))
   if (!picks.length || picks[0].pick.count < 3) return
   const best = picks.filter(s => s.scores >= 3).map(s => s.pick).sort((a,b) => b.average! - a.average!)[0]
-  return { id:"studios", top:picks.slice(0,5).map(s => s.pick), best:best?.name ?? null }
+  return { id:"studios", top:picks.slice(0,3).map(s => s.pick), best:best?.name ?? null }
 }
 
 export function exactDate(d: Entry["startedAt"]) {

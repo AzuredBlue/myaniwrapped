@@ -213,7 +213,7 @@ test("studios break count ties by score, hide singletons and deduplicate covers"
   })
   const get = (list:Entry[])=>buildRecap("Demo",year,list,[],options).cards.find(c=>c.id==="studios")
   const card = get(entries)!
-  expect(card.top.map(s=>[s.name,s.shows.length])).toEqual([["A",6],["C",1],["B",1],["D",1]])
+  expect(card.top.map(s=>[s.name,s.shows.length])).toEqual([["A",6],["C",1],["B",1]])
   expect(card.best).toBe("C")
   expect(get(entries.slice(0,-1))?.top).toHaveLength(3)
   expect(get(entries.slice(-2))).toBeUndefined()

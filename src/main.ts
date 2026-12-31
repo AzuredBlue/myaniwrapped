@@ -1,12 +1,12 @@
 import { Answers } from "./ui/questions"
 import "@fontsource-variable/google-sans-flex/wdth.css"
-import { flip, places, polygon, shape, spring, still, theme, tones, transition, wave, type Shape } from "./ui/theme"
+import { flip, grow, places, polygon, shape, spring, still, theme, tones, transition, wave, type Shape } from "./ui/theme"
 import "./styles/main.css"
 import "./styles/cards.css"
 import "./styles/shell.css"
 import type { Card, Note, Progress, Recap, Summary } from "./lib/types"
 import { decodeSummary, encodeSummary, loadRecap, RecapFailure } from "./lib/index"
-import { box, button, cover, el, heading, p, popup, push, site, desktop, count } from "./ui/dom"
+import { box, button, cover, el, heading, p, popup, push, site, desktop, count, tips } from "./ui/dom"
 import { renderCard } from "./ui/cards"
 import { first as firstYear, yearField } from "./ui/years"
 import { summaryImage, save } from "./ui/images"
@@ -38,7 +38,7 @@ function screen(hue: number, id = "", move?: { from: DOMRect; back?: boolean }) 
   theme(page, hue)
   theme(document.body, hue)
   body.tabIndex = -1
-  body.onscroll = () => hint(page)
+  body.addEventListener("scroll", () => hint(page), true) // the notes inside it scroll too
   sizes.disconnect()
   sizes.observe(body)
   queueMicrotask(() => {
@@ -66,15 +66,29 @@ function hint(page: HTMLElement) {
   const body = page.querySelector<HTMLElement>(":scope > .body")!
   const below = body.scrollHeight - body.clientHeight - body.scrollTop
   body.classList.toggle("below", below > 12)
+  const row = below <= 12 && beside(1), on = below > 12 || !!row
   let more = page.querySelector<HTMLButtonElement>(":scope > .down")
-  if (below > 12 && !more) {
-    more = button("", () => body.scrollBy({ top: body.clientHeight * 0.8, behavior: still.matches ? "auto" : "smooth" }), "down")
+  if (on && !more) {
+    more = button("", () => slide(1) || body.scrollBy({ top: body.clientHeight * 0.8, behavior: still.matches ? "auto" : "smooth" }), "down")
     more.tabIndex = -1
     more.setAttribute("aria-hidden", "true")
     more.append(shape("cookie"))
     body.after(more)
   }
-  more?.classList.toggle("off", below <= 12)
+  more?.classList.toggle("off", !on)
+  if (on) more?.classList.toggle("right", !!row)
+}
+/** The notes, if there are more of them on that side: 1 is right, -1 is left. */
+function beside(side: number) {
+  const row = stage.lastElementChild?.querySelector<HTMLElement>(".said")
+  const left = row && (side > 0 ? row.scrollWidth - row.clientWidth - row.scrollLeft : row.scrollLeft)
+  return left && left > 12 ? row : undefined
+}
+/** Moves the notes one along, and tells if there was anything to move. */
+function slide(side: number) {
+  const row = beside(side)
+  row?.scrollBy({ left: side * (row.querySelector(".nt")!.clientWidth + 40), behavior: still.matches ? "auto" : "smooth" })
+  return !!row
 }
 const sizes = new ResizeObserver(() => {
   const page = stage.lastElementChild as HTMLElement | null
@@ -321,7 +335,8 @@ function go(i: number) {
 function reveal(from: Map<string, DOMRect>) {
   const { id } = recap!.cards[index]
   const page = show()
-  flip(from, page)
+  if (id === "type") grow(from, page)
+  else flip(from, page)
   live.textContent = answers.results.get(id) ?? ""
 }
 function controls(page: HTMLElement) {
@@ -363,9 +378,6 @@ function show(move?: { from: DOMRect; back?: boolean }) {
   if (c.id === "notes") void handwriting()
   if (c.id === "share") share(body, c.summary, hue)
   else draw(body, c, hue)
-  // The genre that was picked grows into its bar.
-  for (const row of body.querySelectorAll<HTMLElement>(".genre"))
-    row.dataset.flip = row.querySelector("b")?.textContent ?? ""
   const answer = answers.results.get(c.id)
   if (answer) body.querySelector("h1,h2")?.after(p(answer, "feedback pop"))
   focus(body)
@@ -482,12 +494,15 @@ function share(body: HTMLElement, s: Summary, hue: number, shared = false) {
     button("Another year or username", () => start(), "quiet"),
   )
 }
-let touch: Touch | undefined
+let touch: Touch | undefined,
+  sides: number[] = []
 stage.addEventListener(
   "touchstart",
   (e) => {
     touch =
       e.touches.length === 1 && !(e.target as Element).closest("input,button") ? e.touches[0] : undefined
+    // Over the notes a swipe moves them, and only the end of the row goes on to the next card.
+    sides = (e.target as Element).closest(".said") ? [1, -1].filter((side) => beside(side)) : []
   },
   { passive: true },
 )
@@ -498,8 +513,10 @@ stage.addEventListener(
     const dx = e.changedTouches[0].clientX - touch.clientX,
       dy = e.changedTouches[0].clientY - touch.clientY
     if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      e.preventDefault()
-      go(index - Math.sign(dx))
+      if (!sides.includes(-Math.sign(dx))) {
+        e.preventDefault()
+        go(index - Math.sign(dx))
+      }
     }
     touch = undefined
   },
@@ -519,6 +536,19 @@ stage.onclick = (e) => {
   if (x < 1 / 3) go(index - 1)
   if (x > 2 / 3) go(index + 1)
 }
+stage.addEventListener(
+  "wheel",
+  (e) => {
+    const row = (e.target as Element).closest<HTMLElement>(".said")
+    const body = row?.parentElement
+    // A plain mouse wheel only goes up and down.
+    if (!row || !body || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || body.scrollHeight > body.clientHeight + 12) return
+    if (!beside(Math.sign(e.deltaY))) return
+    e.preventDefault()
+    row.scrollBy({ left: e.deltaY * (e.deltaMode ? 40 : 1) })
+  },
+  { passive: false },
+)
 window.onkeydown = (e) => {
   if (
     (e.target as Element).closest("input") ||
@@ -543,7 +573,8 @@ window.onkeydown = (e) => {
   }
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
     e.preventDefault()
-    go(index + (e.key === "ArrowRight" ? 1 : -1))
+    const side = e.key === "ArrowRight" ? 1 : -1
+    if (!slide(side)) go(index + side)
   }
 }
 async function route() {
@@ -565,4 +596,5 @@ async function route() {
   } else start()
 }
 window.onhashchange = route
+tips()
 void route()

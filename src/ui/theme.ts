@@ -243,3 +243,33 @@ export function flip(before: Map<string, DOMRect>, page: Element, resize = true)
     )
   }
 }
+/** The genre that was right turns into its bar. The other bars grow after it, so nothing crosses. */
+export function grow(before: Map<string, DOMRect>, page: Element) {
+  const rows = [...page.querySelectorAll<HTMLElement>(".genre")]
+  const name = rows[0]?.querySelector("b")
+  const button = before.get(name?.textContent ?? ""), word = before.get(name?.textContent + "#")
+  if (still.matches || !name || !button || !word) return
+  const move = "linear(0, .66 29%, 1.035 65%, 1)"
+  rows.forEach((row, i) => {
+    row.classList.remove("pop")
+    const pill = row.querySelector<HTMLElement>(".pill")!
+    if (i) {
+      const late: KeyframeAnimationOptions = { delay: 260 + i * 60, fill: "backwards" }
+      pill.animate([{ width: "0" }, {}], { ...late, duration: 520, easing: "cubic-bezier(.2, 0, 0, 1)" })
+      for (const text of row.querySelectorAll("b, span")) text.animate([{ opacity: 0 }, {}], { ...late, duration: 260 })
+      return
+    }
+    row.style.zIndex = "1"
+    const at = row.getBoundingClientRect(), now = name.getBoundingClientRect()
+    pill.animate(
+      [{ left: button.x - at.x + "px", top: button.y - at.y + "px", bottom: at.bottom - button.bottom + "px", width: button.width + "px" }, {}],
+      { duration: 560, easing: move },
+    )
+    name.animate(
+      [{ translate: word.x - now.x + "px " + (word.y - now.y) + "px", scale: String(word.width / now.width), transformOrigin: "0 0" }, { transformOrigin: "0 0" }],
+      { duration: 560, easing: move },
+    )
+    row.querySelector(".sticker")?.animate([{ scale: "0" }, {}], { ...spring(700), delay: 380, fill: "backwards" })
+  })
+  for (const text of page.querySelectorAll(".body h2, .body .small")) text.animate([{ opacity: 0 }, {}], 300)
+}

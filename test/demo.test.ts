@@ -26,7 +26,7 @@ test("the demo exercises the full card shapes and the share still carries three 
   expect(shelf.tied.map(a=>a.score)).toEqual([100,100,100,100,100])
   expect(shelf.duels).toHaveLength(3)
   expect(cards.find(c=>c.id==="share")!.summary.top).toHaveLength(3)
-  expect(cards.find(c=>c.id==="studios")!.top).toHaveLength(5)
+  expect(cards.find(c=>c.id==="studios")!.top).toHaveLength(3)
   expect(cards.find(c=>c.id==="voice")!.top).toHaveLength(3)
   const faves = cards.find(c=>c.id==="faves")!
   expect(new Set(faves.characters.map(c=>c.id)).size).toBe(6)

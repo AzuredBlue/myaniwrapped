@@ -62,9 +62,12 @@ export class Answers {
         // Next during this moment shows the answer at once.
         this.results.set("type", answer)
         // Leaving during this moment slides the old page out, so it is still there but no longer last.
-        setTimeout(() => body.isConnected && body.parentElement!.matches(":last-child") && finish(answer), still.matches ? 0 : 750)
+        setTimeout(() => body.isConnected && body.parentElement!.matches(":last-child") && finish(answer), still.matches ? 0 : right ? 420 : 800)
       }, "choice pop")
       b.dataset.flip = name
+      const word = el("span", "", name)
+      word.dataset.flip = name + "#"
+      b.replaceChildren(word)
       b.style.setProperty("--i", String(i + 1))
       return b
     })

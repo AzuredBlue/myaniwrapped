@@ -38,7 +38,7 @@ export type Card =
   | { id: "damage"; kind: Kind; undated?: number; partial?: boolean /* say "at least" */; volumes?: number; total: number; outcomes: Record<Outcome, number>; formats: { key: FormatKey; count: number }[]; episodes: number; hours: number }
   | { id: "seasons"; kind: Kind; best: Season | null; seasons: Record<Season, Anime[]>; bestMonth: { month: number; count: number } | null }
   | { id: "type"; kind: Kind; total: number; genres: { name: string; count: number }[]; tropes: { name: string; count: number }[] }
-  | { id: "studios"; top: StudioPick[] /* most watched first, up to 5 */; best: string | null /* name of the highest scored */ }
+  | { id: "studios"; top: StudioPick[] /* most watched first, up to 3 */; best: string | null /* name of the highest scored */ }
   | { id: "haul"; anime: Anime; days: number; started: string; finished: string /* YYYY-MM-DD */ }
   | { id: "faves"; characters: { id: number; name: string; image: string; from: Anime }[] /* up to 6 */; anime: Anime[] /* up to 6 */ }
   | { id: "voice"; top: VoicePick[] /* up to 3, most anime first */ }
