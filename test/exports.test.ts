@@ -109,6 +109,8 @@ test("anything that is not a complete export is refused", async () => {
     tar("other.xml",good), tar("mylist.xml",good,1), tar("mylist.xml",good).subarray(0,700)])
     expect(await readExports([new Blob([bad as BlobPart])])).toBe("invalid")
   expect(await readExports([new Blob(["<mylist></mylist>"])])).toBe("template")
+  // AniDB's xml-plain has the same root as a MyAnimeList export.
+  expect(await readExports([new Blob(["<myanimelist><user_info><UserName>x</UserName></user_info><anime><AnimeID>1</AnimeID></anime></myanimelist>"])])).toBe("template")
   expect(await readExports([])).toBe("invalid")
   expect(await readExports([new Blob([good]),new Blob([anidb("")])])).toBe("invalid")
 })

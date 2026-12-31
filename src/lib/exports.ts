@@ -199,9 +199,10 @@ function mal() {
   const shared = ["my_start_date", "my_finish_date", "my_score", "my_status", "my_comments"]
   return {
     list,
-    wanted: { myinfo: ["user_name"], anime: ["series_animedb_id", "my_watched_episodes", ...shared],
+    wanted: { user_info: [], myinfo: ["user_name"], anime: ["series_animedb_id", "my_watched_episodes", ...shared],
       manga: ["manga_mangadb_id", "series_mangadb_id", "my_read_chapters", "my_read_volumes", ...shared] },
     found(record: string, f: Fields) {
+      if (record === "user_info") refuse("template") // AniDB's xml-plain has the same root
       if (record === "myinfo") return void (list.name = named(f.get("user_name")))
       const manga = record === "manga"
       const id = whole(manga ? f.get("manga_mangadb_id") ?? f.get("series_mangadb_id") : f.get("series_animedb_id"), 1e9)

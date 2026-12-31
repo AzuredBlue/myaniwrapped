@@ -27,10 +27,10 @@ let name = "",
 // Where the list comes from: AniList itself, or a file exported from another site.
 let origin: "anilist" | Site = "anilist"
 const exported: Partial<Record<Site, SavedList>> = {}
-const exporters: Record<Site, { name: string; page: string; help: string }> = {
-  mal: { name: "MyAnimeList", page: "https://myanimelist.net/panel.php?go=export",
+const exporters: Record<Site, { name: string; file: string; page: string; help: string }> = {
+  mal: { name: "MyAnimeList", file: "MyAnimeList export", page: "https://myanimelist.net/panel.php?go=export",
     help: "Export your anime there, and manga too if you read. Only titles with dates count. The files stay on your device." },
-  anidb: { name: "AniDB", page: "https://anidb.net/user/export",
+  anidb: { name: "AniDB", file: "AniDB xml-plain-new", page: "https://anidb.net/user/export",
     help: "Pick the template xml-plain-new there, then choose the .tgz file it makes. The file stays on your device." },
 }
 let recap: Recap | undefined,
@@ -172,7 +172,8 @@ function reset() {
   live.textContent = ""
 }
 const refusals = (from: Site): Record<Refusal, string> => ({
-  invalid: "That isn’t a complete " + exporters[from].name + " export. Choose the file just as you downloaded it.",
+  invalid: from === "anidb" ? "That isn’t a complete AniDB export. Export it again with xml-plain-new."
+    : "That isn’t a complete MyAnimeList export. Choose the file just as you downloaded it.",
   template: "That AniDB file uses another template. Export it again with xml-plain-new.",
   large: "That file is far too big for a list. Choose the file just as you downloaded it.",
 })
@@ -200,7 +201,7 @@ function fileField(from: Site, reading: (done: Promise<unknown>) => void) {
       start()
     }))
   }
-  return el("label", "field file", el("span", "name", exporters[from].name + " export"), shown, input)
+  return el("label", "field file", el("span", "name", exporters[from].file), shown, input)
 }
 function start(error = "", hue = 52, others: Recap["years"] = []) {
   reset()
