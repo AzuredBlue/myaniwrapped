@@ -2774,6 +2774,12 @@
   .k-voice .in {
     row-gap: 1cqh;
   }
+  .singer .as {
+    -webkit-line-clamp: 1;
+  }
+  .only .aged {
+    --room: 58cqh;
+  }
   .st {
     --pad: 10px;
     border-radius: 22px;
@@ -2813,7 +2819,7 @@
     gap: 3px;
   }
   .k-upcoming h2 .big {
-    font-size: min(34cqw, 16cqh);
+    font-size: min(34cqw, 13cqh);
   }
   .soon > .title {
     font-size: 17px;
