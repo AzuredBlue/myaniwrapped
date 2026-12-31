@@ -1077,11 +1077,16 @@ button.choice > span {
   gap: 28px;
   overflow: auto hidden;
   overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
   scroll-padding-inline: var(--edge);
   scrollbar-width: none;
   margin-inline: calc(-1 * var(--edge));
   padding: 4px var(--edge) 8px;
+}
+/* Only for fingers: with a wheel it would tug after every step. */
+@media (pointer: coarse) {
+  .said {
+    scroll-snap-type: x proximity;
+  }
 }
 .said:focus {
   outline: none;

@@ -84,11 +84,48 @@ function beside(side: number) {
   const left = row && (side > 0 ? row.scrollWidth - row.clientWidth - row.scrollLeft : row.scrollLeft)
   return left && left > 12 ? row : undefined
 }
+let gliding: HTMLElement | undefined,
+  goal = 0
+/** Moves the notes there on a spring. A new goal on the way keeps the speed, so wheel steps and presses run together. */
+function glide(row: HTMLElement, to: number) {
+  goal = Math.max(0, Math.min(to, row.scrollWidth - row.clientWidth))
+  if (still.matches) return void (row.scrollLeft = goal)
+  if (gliding === row) return
+  gliding = row
+  // Snapping would pull at every frame.
+  row.style.scrollSnapType = "none"
+  let at = row.scrollLeft,
+    speed = 0,
+    last = performance.now()
+  const step = (now: number) => {
+    if (gliding !== row) return
+    const t = Math.min(Math.max(now - last, 0), 50),
+      off = at - goal,
+      pull = (speed + 0.016 * off) * t,
+      fade = Math.exp(-0.016 * t)
+    // A finger or the trackpad took over.
+    const taken = Math.abs(row.scrollLeft - at) > 2
+    last = now
+    at = goal + (off + pull) * fade
+    speed = (speed - 0.016 * pull) * fade
+    const done = Math.abs(at - goal) < 0.5 && Math.abs(speed) < 0.02
+    if (!taken) row.scrollLeft = done ? goal : at
+    if (row.isConnected && !taken && !done) return requestAnimationFrame(step)
+    gliding = undefined
+    row.style.scrollSnapType = ""
+  }
+  requestAnimationFrame(step)
+}
 /** Moves the notes one along, and tells if there was anything to move. */
 function slide(side: number) {
   const row = beside(side)
-  row?.scrollBy({ left: side * (row.querySelector(".nt")!.clientWidth + 40), behavior: still.matches ? "auto" : "smooth" })
-  return !!row
+  if (!row) return false
+  const from = gliding === row ? goal : row.scrollLeft
+  const notes = Array.from(row.querySelectorAll<HTMLElement>(".nt"), (n) => n.offsetLeft)
+  const stops = notes.map((x) => Math.min(x - notes[0], row.scrollWidth - row.clientWidth))
+  const to = side > 0 ? stops.find((x) => x > from + 12) : stops.reverse().find((x) => x < from - 12)
+  if (to !== undefined) glide(row, to)
+  return to !== undefined
 }
 const sizes = new ResizeObserver(() => {
   const page = stage.lastElementChild as HTMLElement | null
@@ -495,7 +532,7 @@ stage.addEventListener(
     if (!row || !body || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || body.scrollHeight > body.clientHeight + 12) return
     if (!beside(Math.sign(e.deltaY))) return
     e.preventDefault()
-    row.scrollBy({ left: e.deltaY * (e.deltaMode ? 40 : 1) })
+    glide(row, (gliding === row ? goal : row.scrollLeft) + e.deltaY * (e.deltaMode ? 40 : 1))
   },
   { passive: false },
 )
