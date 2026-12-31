@@ -323,3 +323,11 @@ test("the most watched on the image is the better scored of a tie", () => {
   for (const [i,e] of shows.entries()) e.media = {...e.media,episodes:12,title:{english:"Show " + (i+1)}}
   expect(result(shows)("share")?.summary.most?.map(m => m.title)).toEqual(["Show 5","Show 6"])
 })
+
+test("without ratings, a tie for the most watched goes to the better average", () => {
+  const shows = [70,70,70,61,78,null].map((meanScore,i) => {
+    const e = entry(i+1,{score:0,progress:i < 3 ? 13 : 12})
+    return {...e,media:{...e.media,episodes:e.progress,meanScore,title:{english:"Show " + (i+1)}}}
+  })
+  expect(result(shows)("share")?.summary.most?.map(m => m.title)).toEqual(["Show 5","Show 4"])
+})
