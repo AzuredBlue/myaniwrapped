@@ -1,11 +1,14 @@
 import { Answers } from "./ui/questions"
 import "@fontsource-variable/google-sans-flex/wdth.css"
-import { shape, theme, tones, wave, transition, polygon } from "./ui/theme"
+import { flip, places, polygon, shape, spring, still, theme, tones, transition, wave, type Shape } from "./ui/theme"
 import "./styles/main.css"
+import "./styles/cards.css"
+import "./styles/shell.css"
 import type { Card, Note, Progress, Recap, Summary } from "./lib/types"
 import { decodeSummary, encodeSummary, loadRecap, RecapFailure } from "./lib/index"
-import { box, button, el, heading, p, popup, push, site, desktop, small, count } from "./ui/dom"
-import { notesView, renderCard } from "./ui/cards"
+import { box, button, cover, el, heading, p, popup, push, site, desktop, count } from "./ui/dom"
+import { renderCard } from "./ui/cards"
+import { yearField } from "./ui/years"
 import { summaryImage, save } from "./ui/images"
 import { handwriting, japanese } from "./ui/fonts"
 
@@ -24,24 +27,25 @@ let recap: Recap | undefined,
   note: Note | undefined,
   picking = false,
   asked = false
-try {
-  name = localStorage.getItem("last-name") || ""
-} catch {}
+// Cards and questions that already made their entrance, and how far the wave has come.
+const met = new Set<string>()
+let reached = 0
 
-function screen(hue: number, id = "", direction = 0) {
+function screen(hue: number, id = "", move?: { from: DOMRect; back?: boolean }) {
   const old = stage.lastElementChild as HTMLElement | null
   const body = box("body")
   const page = el("section", id, body)
   theme(page, hue)
   theme(document.body, hue)
   body.tabIndex = -1
+  body.onscroll = () => hint(page)
+  sizes.disconnect()
+  sizes.observe(body)
   queueMicrotask(() => {
-    if (!body.isConnected || body.querySelector(".take,.runners,.group") || id === "picker") return
+    if (!body.isConnected || body.querySelector(".k,.takes,.podium,.said,.arena") || id === "picker") return
     // Keep mobile reading order and put the illustration in the right column on desktop.
     const children = Array.from(body.children)
-    const art = children.findIndex((node) =>
-      node.matches(".art,.hero,.rows,.featured,.marathon,.covered,canvas,.shapes,.spinner"),
-    )
+    const art = children.findIndex((node) => node.matches(".rows,.covered,.poster,.shapes,.spinner"))
     if (art < 0) return
     body.replaceChildren(
       box("copy", ...children.slice(0, art)),
@@ -49,14 +53,53 @@ function screen(hue: number, id = "", direction = 0) {
       box("after", ...children.slice(art + 1)),
     )
   })
-  stage.replaceChildren(page)
+  // The old page stays where it is: moving it would restart its animations and lose its scroll.
+  for (const other of Array.from(stage.children)) if (other !== old || !move || still.matches) other.remove()
+  stage.append(page)
   // These screens already say all of it.
   if (!/start|opening|share/.test(id)) page.append(el("footer", "", site + (name ? ", " + name : "") + " " + year))
-  if (old && direction) queueMicrotask(() => transition(old, page, Math.sign(direction)))
+  if (old && move) queueMicrotask(() => transition(old, page, move.from, move.back))
   return { body, page }
 }
+// Shows that a card goes on below, without a scrollbar that pushes things around.
+function hint(page: HTMLElement) {
+  const body = page.querySelector<HTMLElement>(":scope > .body")!
+  const below = body.scrollHeight - body.clientHeight - body.scrollTop
+  body.classList.toggle("below", below > 12)
+  let more = page.querySelector<HTMLButtonElement>(":scope > .down")
+  if (below > 12 && !more) {
+    more = button("", () => body.scrollBy({ top: body.clientHeight * 0.8, behavior: still.matches ? "auto" : "smooth" }), "down")
+    more.tabIndex = -1
+    more.setAttribute("aria-hidden", "true")
+    more.append(shape("cookie"))
+    body.after(more)
+  }
+  more?.classList.toggle("off", below <= 12)
+}
+const sizes = new ResizeObserver(() => {
+  const page = stage.lastElementChild as HTMLElement | null
+  if (page?.querySelector(":scope > .body")) hint(page)
+})
+const kinds: Shape[] = ["cookie", "clover", "sunny", "burst", "soft"]
+/** The chosen year on a slowly turning shape. */
 function shapes() {
-  return box("shapes", shape("cookie"), shape("clover"), shape("sunny"))
+  const main = shape("cookie"),
+    number = el("strong", "", String(year))
+  const art = box("shapes", box("turn", main), box("turn small one", shape("clover")), box("turn small two", shape("sunny")), number)
+  art.setAttribute("aria-hidden", "true")
+  let at = 0
+  return {
+    art,
+    change() {
+      const from = main.style.clipPath
+      at = (at + 1) % kinds.length
+      main.style.clipPath = polygon(kinds[at])
+      number.textContent = String(year)
+      if (still.matches) return
+      main.animate([{ clipPath: from }, { clipPath: main.style.clipPath }], spring(900))
+      number.animate([{ scale: "0.5", rotate: "-8deg" }, { scale: "1", rotate: "0deg" }], spring(800))
+    },
+  }
 }
 function focus(body: HTMLElement) {
   body.setAttribute("aria-label", body.querySelector("h1,h2")?.textContent || "Recap")
@@ -69,7 +112,7 @@ function reset() {
   note = undefined
   picking = false
 }
-function start(error = "", hue = 52, years: Recap["years"] = []) {
+function start(error = "", hue = 52, others: Recap["years"] = []) {
   reset()
   history.replaceState(null, "", location.pathname)
   const { body } = screen(hue, "start")
@@ -77,20 +120,22 @@ function start(error = "", hue = 52, years: Recap["years"] = []) {
   input.value = name
   input.required = true
   input.maxLength = 20
-  input.autocomplete = "username"
+  // Not a login, so password managers have nothing to do here.
+  input.autocomplete = "off"
+  for (const key of ["1p-ignore", "bwignore", "lpignore"]) input.setAttribute("data-" + key, "true")
+  input.setAttribute("data-form-type", "other")
+  input.setAttribute("autocapitalize", "off")
+  input.enterKeyHint = "go"
   input.placeholder = "yourname"
   input.spellcheck = false
   input.pattern = ".*\\S.*"
-  const select = el("select")
-  for (let y = current; y >= 1980; y--) select.add(new Option(String(y), String(y), false, y === year))
-  select.onchange = () => {
-    year = Number(select.value)
-  }
-  const form = el(
-    "form",
-    "",
-    box("fields", el("label", "", "AniList username", input), el("label", "", "Year", select)),
-  )
+  const { art, change } = shapes()
+  const years = yearField(current, year, (y) => {
+    if (y === year) return
+    year = y
+    change()
+  })
+  const form = el("form", "", box("fields", el("label", "field", el("span", "name", "AniList username"), input), years))
   const submit = el("button", "btn", error ? "Try again" : "Make my recap")
   if (error) {
     const message = p(error, "error")
@@ -104,35 +149,43 @@ function start(error = "", hue = 52, years: Recap["years"] = []) {
   form.onsubmit = (e) => {
     e.preventDefault()
     name = input.value.trim()
-    try {
-      localStorage.setItem("last-name", name)
-    } catch {}
-    void load()
+    void load(submit)
   }
   body.append(
     el("h1", "logo", site),
-    shapes(),
+    art,
     p("Your year in anime and manga.", "lead"),
     push(),
     form,
-    p("Free, no login. Your list needs to be public. This browser remembers your last username.", "small"),
+    p("Free, no login. Your list needs to be public.", "small"),
   )
-  for (const y of years)
+  if (others.length)
     form.append(
-      button(
-        y.year + ", " + count(y.count, "title"),
-        () => {
-          year = y.year
-          void load()
-        },
-        "btn alt",
+      box(
+        "others",
+        ...others.slice(0, 6).map((y) => {
+          const b = button(
+            y.year + ", " + count(y.count, "title"),
+            () => {
+              name = input.value.trim() || name
+              year = y.year
+              void load(b)
+            },
+            "btn alt",
+          )
+          return b
+        }),
       ),
     )
   if (error) queueMicrotask(() => input.focus())
 }
-function loading(progress: Progress) {
+function loading(progress: Progress, from?: HTMLElement) {
   clearInterval(timer)
-  const { body } = screen(progress.step === "waiting" ? 85 : 52, "loading")
+  const { body } = screen(
+    progress.step === "waiting" ? 85 : 145,
+    "loading",
+    from && { from: from.getBoundingClientRect() },
+  )
   const waiting = progress.step === "waiting"
   const label = p("Reading your AniList entries.")
   label.setAttribute("role", "status")
@@ -156,13 +209,15 @@ function loading(progress: Progress) {
     tick()
   }
   const spinner = shape("cookie")
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+  if (!still.matches) {
+    // Each step springs into the next shape with a quarter turn. The page clock keeps it going
+    // when this screen is drawn again.
+    const steps: Shape[] = ["cookie", "clover", "burst", "soft", "sunny", "cookie"]
     spinner.animate(
-      [polygon("cookie"), polygon("clover"), polygon("sunny"), polygon("cookie")].map((clipPath) => ({
-        clipPath,
-      })),
-      { duration: 3200, iterations: Infinity },
-    )
+      steps.map((kind, i) => ({ clipPath: polygon(kind), rotate: i * 72 + "deg", easing: spring().easing })),
+      { duration: 4000, iterations: Infinity },
+    ).startTime = 0
+  }
   body.append(
     heading(waiting ? "AniList asked us to slow down" : "Drawing the in-betweens"),
     label,
@@ -171,10 +226,10 @@ function loading(progress: Progress) {
     button("Back", () => start(), "plain"),
   )
 }
-async function load() {
+async function load(from?: HTMLElement) {
   reset()
   const { signal } = (controller = new AbortController())
-  loading({ step: "list" })
+  loading({ step: "list" }, from)
   try {
     const result = await loadRecap(name, year, {
       signal,
@@ -211,7 +266,11 @@ function begin(r: Recap) {
   year = r.year
   index = 0
   asked = false
-  show()
+  met.clear()
+  reached = 0
+  // The loading shape opens up into the first card.
+  const spinner = stage.querySelector(".spinner .shape")
+  show(spinner ? { from: spinner.getBoundingClientRect() } : undefined)
   void japanese()
 }
 // The rest costs several requests, so it waits until someone is actually reading.
@@ -240,94 +299,104 @@ function more() {
     if (picking && same("notes")) return
     if (same(id) && (id !== "share" || same("notes"))) controls(stage.lastElementChild as HTMLElement)
     else show()
+    preload()
   })
 }
 function go(i: number) {
   if (!recap || picking || i < 0 || i >= recap.cards.length || i === index) return
-  const direction = i - index
+  const back = i < index
   more()
-  if (direction > 0 && stage.querySelector("section:last-child.question")) {
-    answers.results.set(recap.cards[index].id, "")
-    return show()
+  const page = stage.lastElementChild!
+  if (!back && page.matches(".question")) {
+    answers.skip(recap.cards[index].id)
+    return reveal(places(page))
   }
   index = i
-  show(direction)
+  // Both ways it is the Next button that the card comes from.
+  const button = page.querySelector("nav button:last-child")!
+  show({ from: button.getBoundingClientRect(), back })
+}
+/** From a question to its answer: what stays on screen moves to its new place. */
+function reveal(from: Map<string, DOMRect>) {
+  const { id } = recap!.cards[index]
+  const page = show()
+  flip(from, page)
+  live.textContent = answers.results.get(id) ?? ""
 }
 function controls(page: HTMLElement) {
+  const { length } = recap!.cards
+  const bar = wave(index + 1, length, reached * length)
+  reached = (index + 1) / length
+  const count = index + 1 + " of " + length
   const existing = page.querySelector("nav span")
   if (existing) {
-    existing.textContent = index + 1 + " of " + recap!.cards.length
-    page.querySelector(".strip")!.replaceChildren(wave(index + 1, recap!.cards.length))
+    existing.textContent = count
+    page.querySelector(".strip")!.replaceChildren(bar)
     return
   }
-  const cards = recap!.cards
-  const strip = box("strip", wave(index + 1, cards.length))
   const back = button("Back", () => (index ? go(index - 1) : start()), "plain")
   const next = button("Next", () => go(index + 1), "plain")
-  next.disabled = index === cards.length - 1
-  page.prepend(strip)
-  page.append(el("nav", "", back, el("span", "", index + 1 + " of " + cards.length), next))
+  next.disabled = index === length - 1
+  page.prepend(box("strip", bar))
+  page.append(el("nav", "", back, el("span", "", count), next))
 }
-function show(direction = 0) {
+/** Only the first visit of a card or question makes an entrance. */
+function first(page: HTMLElement, key: string) {
+  if (met.has(key)) return
+  met.add(key)
+  page.classList.add("fresh")
+}
+function show(move?: { from: DOMRect; back?: boolean }) {
   picking = false
-  const c = answers.apply(recap!.cards[index])
+  const c = recap!.cards[index]
   const hue = tones(recap!.cards)[index]
-  const { body, page } = screen(hue, "story " + c.id, direction)
+  const { body, page } = screen(hue, "story " + c.id, move)
   controls(page)
-  if (
-    answers.ask(body, c, () => {
-      show()
-      live.textContent = answers.results.get(c.id) ?? ""
-      stage.lastElementChild!.classList.add("answered")
-    })
-  ) {
+  const say = (text: string) => (live.textContent = text)
+  if (answers.ask(body, c, reveal, say)) {
+    first(page, c.id + "?")
     focus(body)
-    return
+    return page
   }
+  first(page, c.id)
   if (c.id === "notes") void handwriting()
   if (c.id === "share") share(body, c.summary, hue)
-  else
-    renderCard(
-      body,
-      c,
-      name,
-      year,
-      () => {
-        if (c.id === "notes") {
-          body.replaceChildren(...notesView(c.notes))
-          body.scrollTop = 0
-          focus(body)
-        }
-      },
-      hue,
-      recap!.kind === "manga",
-      answers,
-    )
+  else draw(body, c, hue)
+  // The genre that was picked grows into its bar.
+  for (const row of body.querySelectorAll<HTMLElement>(".genre"))
+    row.dataset.flip = row.querySelector("b")?.textContent ?? ""
   const answer = answers.results.get(c.id)
-  if (answer) body.querySelector("h1,h2")?.after(p(answer, "feedback"))
-  const group = Array.from(body.querySelectorAll(":scope > :is(.genre,.take,.dr,.cour)"))
-  if (group.length) {
-    const rows = box("rows")
-    group[0].before(rows)
-    rows.append(...group)
-  }
+  if (answer) body.querySelector("h1,h2")?.after(p(answer, "feedback pop"))
   focus(body)
-  preload(recap!.cards[index + 1])
+  preload()
+  return page
 }
-function preload(card?: Card) {
-  if (!card || card.id === "voice") return
-  const covers =
-    card.id === "seasons"
-      ? Object.values(card.seasons).flatMap((shows) => shows.slice(0, 4).map((a) => small(a.cover)))
-      : card.id === "next" || card.id === "dropped"
-        ? card.shows.map((a) => small(a.cover))
-        : Array.from(JSON.stringify(card).matchAll(/"cover":"(https:[^"]+)"/g), (m) => m[1])
-  for (const src of covers) {
-    if (!src) continue
-    const image = new Image()
-    image.crossOrigin = "anonymous"
-    image.src = src
+function draw(body: HTMLElement, c: Exclude<Card, { id: "share" }>, hue: number) {
+  const uncover = () => {
+    const from = places(body)
+    answers.results.set("notes", "")
+    const page = show()
+    page.classList.add("fresh")
+    flip(from, page)
   }
+  renderCard(body, c, name, year, uncover, hue, recap!.kind === "manga", answers)
+}
+let warm: HTMLElement[] = []
+/** Draws the next two cards out of sight, so their pictures load in exactly the sizes they need. */
+function preload() {
+  warm = recap!.cards.slice(index + 1, index + 3).map((c) => {
+    const ahead = box()
+    if (c.id === "share") ahead.append(...c.summary.top.map((a) => picture(a.cover)))
+    else draw(ahead, c, 0)
+    if (c.id === "shelf") ahead.append(...c.duels.flat().map((a) => cover(a)))
+    return ahead
+  })
+}
+function picture(src: string) {
+  const image = new Image()
+  image.crossOrigin = "anonymous"
+  if (src) image.src = src
+  return image
 }
 function choose(notes: Note[]) {
   picking = true
@@ -372,7 +441,9 @@ function choose(notes: Note[]) {
 }
 function share(body: HTMLElement, s: Summary, hue: number, shared = false) {
   const image = summaryImage(s, hue, note)
-  body.append(image.canvas, push())
+  body.append(heading(shared ? s.name + "’s " + s.year : "Take it with you"))
+  image.canvas.classList.add("pop")
+  body.append(box("poster", shape("sunny"), image.canvas), push())
   if (shared) {
     body.append(
       button("Make yours", () => {
@@ -407,7 +478,7 @@ function share(body: HTMLElement, s: Summary, hue: number, shared = false) {
   body.append(
     button("Save image", () => save(image.ready, String(s.year))),
     actions,
-    button("See another year, or try a friend’s username.", () => start(), "plain small"),
+    button("Another year or username", () => start(), "quiet"),
   )
 }
 let touch: Touch | undefined
@@ -437,7 +508,7 @@ stage.onclick = (e) => {
   if (
     desktop.matches ||
     !recap ||
-    (e.target as Element).closest("input,button,nav,dialog,.guess") ||
+    (e.target as Element).closest("input,button,a,nav,dialog,.guess") ||
     window.getSelection()?.toString()
   )
     return
@@ -464,7 +535,7 @@ window.onkeydown = (e) => {
   if (
     desktop.matches &&
     (e.key === " " || e.key === "Enter") &&
-    !(e.target as Element).closest("button,input,select,textarea")
+    !(e.target as Element).closest("a,button,input,textarea")
   ) {
     e.preventDefault()
     go(index + 1)

@@ -1,4 +1,4 @@
-import { el } from "./dom"
+import { box, el } from "./dom"
 import type { Card } from "../lib/types"
 
 const specs = { cookie: [9, 0.05], clover: [4, 0.14], sunny: [8, 0.1], burst: [14, 0.09], soft: [6, 0.055] }
@@ -26,26 +26,47 @@ export function shape(kind: Shape) {
   return s
 }
 
-export function wave(step: number, total: number) {
-  const w = 300 / total
-  let d = "M0 8"
-  for (let i = 0; i < step * 2; i++)
-    d += "Q" + ((i + 0.5) * w) / 2 + " " + (i % 2 ? 16 : 0) + " " + ((i + 1) * w) / 2 + " 8"
+export const still = matchMedia("(prefers-reduced-motion: reduce)")
+const css = getComputedStyle(document.documentElement)
+/** The overshooting spring from shell.css, for the Web Animations API. */
+export const spring = (duration = 700) => ({ duration, easing: css.getPropertyValue("--spring").trim() || "ease-out" })
+
+const length = 36
+/** A wave that travels up to `step`, with a small cookie rolling at its tip. With `from` it springs there. */
+export function wave(step: number, total: number, from = step) {
+  let d = "M0 9"
+  for (let x = 0; x < 1500; x += length) d += "q9 -9 18 0t18 0"
   const ns = "http://www.w3.org/2000/svg"
   const svg = document.createElementNS(ns, "svg")
-  svg.setAttribute("viewBox", "-4 -1 308 18")
-  svg.setAttribute("aria-hidden", "true")
   const line = document.createElementNS(ns, "path")
   line.setAttribute("d", d)
   svg.append(line)
-  if (step < total) {
-    const track = document.createElementNS(ns, "path")
-    track.setAttribute("d", "M" + Math.min(300, step * w + 9) + " 8H300")
-    track.classList.add("track")
-    svg.append(track)
+  const ink = box("ink", svg),
+    rail = el("i", "rail"),
+    cookie = shape("cookie"),
+    tip = box("tip", cookie)
+  const at = (n: number) => {
+    const done = (n / total) * 100
+    return [
+      { clipPath: "inset(0 " + (100 - done) + "% 0 0)" },
+      { clipPath: "inset(0 0 0 " + done + "%)" },
+      { transform: "translateX(" + done + "%)" },
+      { rotate: done * 9 + "deg" },
+    ]
   }
-  svg.classList.add("wave")
-  return svg
+  ;[ink, rail, tip, cookie].forEach((node, i) => {
+    Object.assign(node.style, at(step)[i])
+    if (from !== step && !still.matches) node.animate([at(from)[i], at(step)[i]], spring(900))
+  })
+  // Tied to the page clock, so the wave carries on from one card to the next.
+  if (!still.matches)
+    svg.animate([{ transform: "translateX(-" + length + "px)" }, { transform: "none" }], {
+      duration: 1400,
+      iterations: Infinity,
+    }).startTime = 0
+  const bar = box("wave", rail, ink, tip)
+  bar.setAttribute("aria-hidden", "true")
+  return bar
 }
 
 // Linear sRGB to Oklab, then take the polar hue.
@@ -83,34 +104,38 @@ const fallback = {
   notes: 95,
   shelf: 265,
   next: 205,
+  later: 110,
+  upcoming: 175,
   share: 52,
 }
 function featured(c: Card) {
   switch (c.id) {
     case "studios":
-      return c.most.shows[0]
+      return c.top[0].shows[0]
     case "haul":
       return c.anime
     case "voice":
-      return c.roles[0]?.anime
+      return c.top[0].roles[0]?.anime
     case "faves":
       return c.anime[0] ?? c.characters[0]?.from
     case "manga":
-      return c.best ?? c.covers[0]
+      return c.top[0]
     case "opening":
       return c.covers[0]
     case "seasons":
       return c.best ? c.seasons[c.best][0] : undefined
     case "digging":
-      return c.oldest
+      return c.shows[0] ?? c.waited?.anime
     case "binge":
-      return c.top.anime
+    case "upcoming":
+      return c.shows[0]?.anime
     case "gem":
       return c.anime
     case "fight":
       return c.above ?? c.below
     case "dropped":
     case "next":
+    case "later":
       return c.shows[0]
     case "notes":
       return c.notes[0]?.anime
@@ -149,25 +174,72 @@ export function theme(node: HTMLElement, h: number) {
   node.style.setProperty("--h", String(h))
   node.style.setProperty("--pr", primary(h))
 }
-export function transition(old: HTMLElement, page: HTMLElement, direction: number) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
-  old.inert = true
-  page.before(old)
-  const timing = { duration: 450, easing: "linear(0, .66 29%, 1.035 65%, 1)" }
-  old.animate(
-    [{ transform: "translateX(0)" }, { transform: "translateX(" + -direction * 105 + "%)" }],
-    timing,
-  ).onfinish = () => old.remove()
-  page.animate(
-    [{ transform: "translateX(" + direction * 100 + "%)" }, { transform: "translateX(0)" }],
-    timing,
+/** Points of a shape around (x, y), in pixels. */
+function around(kind: Shape, x: number, y: number, r: number, turn = 0) {
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)]
+  return (
+    "polygon(" +
+    points(kind)
+      .map(([u, v]) => [(u - 0.5) * 2 * r, (v - 0.5) * 2 * r])
+      .map(([u, v]) => (x + u * cos - v * sin).toFixed(1) + "px " + (y + u * sin + v * cos).toFixed(1) + "px")
+      .join(",") +
+    ")"
   )
-  const hero = page.querySelector<HTMLElement>(".shape")
-  const previous = old.querySelector<HTMLElement>(".shape")
-  if (hero)
+}
+/** Next: the new card grows out of `from` as a shape. Back: the old one shrinks into it again. */
+export function transition(old: HTMLElement, page: HTMLElement, from: DOMRect, back = false) {
+  if (still.matches || !old.isConnected) return
+  old.getAnimations().forEach((a) => a.finish())
+  old.inert = true
+  const area = page.getBoundingClientRect()
+  const x = from.x + from.width / 2 - area.x,
+    y = from.y + from.height / 2 - area.y
+  const reach = Math.hypot(Math.max(x, area.width - x), Math.max(y, area.height - y)) * 1.45
+  const frames = [
+    { clipPath: around("clover", x, y, Math.min(from.width, from.height) / 2) },
+    { clipPath: around("cookie", x, y, reach * 0.55, 0.5) },
+    { clipPath: around("cookie", x, y, reach, 0.9) },
+  ]
+  const top = back ? old : page
+  if (back) old.style.zIndex = "2"
+  top.animate(frames, {
+    duration: back ? 480 : 640,
+    direction: back ? "reverse" : "normal",
+    easing: "cubic-bezier(.35, 0, .15, 1)",
+    fill: back ? "forwards" : "none",
+  }).onfinish = () => old.remove()
+  const hero = page.querySelector<HTMLElement>(".body .shape"),
+    previous = old.querySelector<HTMLElement>(".body .shape")
+  if (hero && !back && page.matches(".fresh"))
     hero.animate(
       [{ clipPath: previous?.style.clipPath || polygon("soft") }, { clipPath: hero.style.clipPath }],
-      timing,
+      { ...spring(900), delay: 150, fill: "backwards" },
     )
-  page.querySelector(".total,.cv,canvas,.genre")?.animate([{ scale: ".72" }, { scale: "1" }], timing)
+}
+/** Where the elements marked with data-flip are now, to move them from there on the next screen. */
+export const places = (page: Element) =>
+  new Map(
+    Array.from(page.querySelectorAll<HTMLElement>("[data-flip]"), (e) => [e.dataset.flip!, e.getBoundingClientRect()]),
+  )
+export function flip(before: Map<string, DOMRect>, page: Element, resize = true) {
+  if (still.matches) return
+  for (const e of page.querySelectorAll<HTMLElement>("[data-flip]")) {
+    const was = before.get(e.dataset.flip!)
+    if (!was) continue
+    e.classList.remove("pop")
+    const now = e.getBoundingClientRect()
+    e.animate(
+      [
+        {
+          translate: was.x - now.x + "px " + (was.y - now.y) + "px",
+          scale: resize ? String(was.width / now.width) : "1",
+          transformOrigin: "0 0",
+          zIndex: 3,
+        },
+        { translate: "none", scale: "1", transformOrigin: "0 0", zIndex: 3 },
+      ],
+      // Long ways need less bounce, or things overshoot the screen.
+      { duration: 550, easing: "linear(0, .66 29%, 1.035 65%, 1)" },
+    )
+  }
 }

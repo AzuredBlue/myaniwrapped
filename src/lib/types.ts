@@ -4,7 +4,8 @@ export type FormatKey = "TV" | "Movies" | "OVAs" | "ONAs" | "Specials" | "Manga"
 export type Kind = "anime" | "manga";
 
 export interface Anime {
-  id: number;
+  id: number; // 0 when hidden, so it has no link
+  kind: Kind;
   title: string;
   cover: string;
   color: string | null;
@@ -13,39 +14,45 @@ export interface Anime {
   totalEpisodes: number | null;
   /** Null when a later year changed it, so nothing says where this year ended. */
   progress: number | null;
+  /** Episodes out so far while it airs. Null when finished or unknown, as for manga. */
+  released: number | null;
+  releasing: boolean;
   episodesInYear: number;
   outcome: Outcome;
   finishedMonth: number | null; // 1-12, only when finished in the year
   score: number | null; // 1-100
   meanScore: number | null;
   popularity: number | null;
-  author?: string | null; // manga only
   label?: string; // "Manga", "Light novel" or "One-shot" on a card that also shows anime
 }
 // For manga, totalEpisodes, progress and episodesInYear hold chapters.
 
 export interface StudioPick { name: string; count: number; average: number | null; favourite: boolean; shows: Anime[] }
 
-export interface Note { anime: Anime; text: string; side: "better" | "worse" | "rest" }
+export interface Note { anime: Anime; text: string; side: "better" | "mid" | "worse" | "rest" /* unscored */ }
+
+export interface VoicePick { id: number; name: string; image: string; shows: number; roles: { id: number; character: string; image: string; anime: Anime }[] }
 
 export type Card =
   | { id: "opening"; name: string; year: number; covers: Anime[]; undated: number; mixed?: boolean }
-  | { id: "damage"; kind: Kind; partial?: boolean /* say "at least" */; volumes?: number; total: number; outcomes: Record<Outcome, number>; formats: { key: FormatKey; count: number }[]; episodes: number; hours: number }
+  | { id: "damage"; kind: Kind; undated?: number; partial?: boolean /* say "at least" */; volumes?: number; total: number; outcomes: Record<Outcome, number>; formats: { key: FormatKey; count: number }[]; episodes: number; hours: number }
   | { id: "seasons"; kind: Kind; best: Season | null; seasons: Record<Season, Anime[]>; bestMonth: { month: number; count: number } | null }
   | { id: "type"; kind: Kind; total: number; genres: { name: string; count: number }[]; tropes: { name: string; count: number }[] }
-  | { id: "studios"; most: StudioPick; best: StudioPick | null }
+  | { id: "studios"; top: StudioPick[] /* most watched first, up to 5 */; best: string | null /* name of the highest scored */ }
   | { id: "haul"; anime: Anime; days: number; started: string; finished: string /* YYYY-MM-DD */ }
-  | { id: "faves"; characters: { name: string; image: string; from: Anime }[]; anime: Anime[] }
-  | { id: "voice"; name: string; image: string; shows: number; tied: string[]; roles: { character: string; image: string; anime: Anime }[] }
-  | { id: "manga"; total: number; finished: number; chapters: number; partial: boolean /* say "at least" */; best: Anime | null; covers: Anime[]; first: boolean /* more manga than anime */ }
-  | { id: "digging"; year: number; newer: number; older: number; oldest: Anime }
-  | { id: "binge"; date: string /* YYYY-MM-DD local */; episodes: number; top: { anime: Anime; episodes: number } }
+  | { id: "faves"; characters: { id: number; name: string; image: string; from: Anime }[] /* up to 6 */; anime: Anime[] /* up to 6 */ }
+  | { id: "voice"; top: VoicePick[] /* up to 3, most anime first */ }
+  | { id: "manga"; total: number; chapters: number; partial: boolean /* say "at least" */; top: Anime[] /* up to 6, most chapters this year first */; first: boolean /* more manga than anime */ }
+  | { id: "digging"; year: number; newer: number; older: number; shows: Anime[] /* older ones, oldest first, up to 8 */; waited: { anime: Anime; days: number; since: string /* YYYY-MM-DD */ } | null /* longest on the list before starting */ }
+  | { id: "binge"; date: string /* YYYY-MM-DD local */; episodes: number; minutes: number; shows: { anime: Anime; episodes: number }[] /* that day, most first, up to 6 */ }
   | { id: "gem"; anime: Anime }
   | { id: "fight"; above: Anime | null; below: Anime | null }
   | { id: "dropped"; total: number; shows: Anime[] }
   | { id: "notes"; mixed?: boolean; notes: Note[] }
-  | { id: "shelf"; top: Anime[] }
+  | { id: "shelf"; top: Anime[] /* 3 to 5, best first */; tied: Anime[] /* everything sharing the top score, up to 12; empty when there is one winner */; duels: [Anime, Anime][] /* 3 pairs with close but different scores, in random-looking order, or empty */ }
+  | { id: "later"; year: number; total: number /* added this year, already out, never started */; more: boolean /* say "at least" */; shows: Anime[] /* up to 12 */ }
   | { id: "next"; year: number; isCurrentYear: boolean; shows: Anime[]; total: number }
+  | { id: "upcoming"; year: number /* the coming year */; total: number; shows: { anime: Anime; month: number | null; day: number | null }[] /* soonest first, no month last, up to 12 */ }
   | { id: "share"; summary: Summary };
 
 export interface Summary {
@@ -59,7 +66,7 @@ export interface Summary {
 }
 
 export interface Recap { kind: Kind; name: string; year: number; cards: Card[]; years: { year: number; count: number }[];
-  /** Loads the voice actor, themes and binge. Called once the visitor moves past the first card. */
+  /** Loads voice actors, themes, binge and planned titles. Called once the visitor moves past the first card. */
   more?: (onUpdate: (r: Recap) => void) => Promise<void> }
 
 export type Progress =
@@ -71,7 +78,7 @@ export type RecapError = { kind: "not-found" } | { kind: "empty-year"; year: num
 
 /** Implemented in src/lib/index.ts
  * loadRecap(name, year, { onProgress, signal }): Promise<Recap>
- *   rejects with RecapFailure (has .error: RecapError). recap.more(onUpdate) can call back twice.
+ *   rejects with RecapFailure (has .error: RecapError). recap.more(onUpdate) can call back three times.
  * encodeSummary(summary): string and decodeSummary(fragment): Summary | null
  */
 export interface LoadOptions { onProgress?: (p: Progress) => void; signal?: AbortSignal }
