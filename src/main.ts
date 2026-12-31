@@ -237,6 +237,9 @@ function start(error = "", hue = 52, others: Recap["years"] = []) {
   const fields = box("fields"),
     help = p("", "small"),
     source = el("fieldset", "source")
+  const sources = ["anilist", "mal", "anidb"] as const
+  const hints = sources.map(id => el("span", "", id === "anilist" ? "Your list needs to be public." : exporters[id].help))
+  help.append(...hints)
   const form = el("form", "", source, fields)
   const selection = importSelection((read, submitted) => {
     if (!form.isConnected) return
@@ -257,15 +260,14 @@ function start(error = "", hue = 52, others: Recap["years"] = []) {
       change()
     }
     const years = yearPicker()
+    hints.forEach((hint, i) => hint.style.visibility = sources[i] === origin ? "visible" : "hidden")
     form.querySelector("a")?.remove()
     if (origin === "anilist") {
       fields.replaceChildren(username, years)
-      help.textContent = "Your list needs to be public."
       return
     }
     const exporter = exporters[origin]
     fields.replaceChildren(fileField(origin, selection.read), years)
-    help.textContent = exporter.help
     // Done its job once the file is here.
     if (exported[origin]) return
     const page = el("a", "btn alt", "Open " + exporter.name + "’s export page")
@@ -274,7 +276,7 @@ function start(error = "", hue = 52, others: Recap["years"] = []) {
     page.rel = "noopener"
     fields.before(page)
   }
-  source.append(...(["anilist", "mal", "anidb"] as const).map((id) => {
+  source.append(...sources.map((id) => {
     const radio = el("input")
     radio.type = "radio"
     radio.name = "source"

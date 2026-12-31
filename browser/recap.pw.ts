@@ -87,3 +87,33 @@ test("both export sources allow older years and switching to AniList resets them
     await page.keyboard.press("Escape")
   }
 })
+
+test("switching sources keeps the header and tabs anchored and both exports aligned", async ({ page }) => {
+  await page.goto("/")
+  await page.evaluate(() => document.fonts.ready)
+  for (const [width, height] of [[1440, 900], [960, 620], [900, 1000], [1024, 768], [320, 740], [390, 844], [360, 640], [320, 568], [640, 360]]) {
+    await page.setViewportSize({ width, height })
+    const positions = async () => page.evaluate(() => {
+      const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+      return {
+        anchors: [".logo", ".shapes", ".lead", ".source"].map(selector => rect(selector).top),
+        fields: rect(".fields").top,
+        submit: rect("form button.btn").top,
+        bottom: rect(".start p.small").bottom,
+      }
+    })
+    const initial = await positions()
+    let exportLayout: typeof initial | undefined
+    for (const source of ["MyAnimeList", "AniDB", "AniList"]) {
+      await page.getByText(source, { exact: true }).click()
+      await page.evaluate(() => document.fonts.ready)
+      const current = await positions()
+      expect(current.anchors, `${width}×${height} ${source}`).toEqual(initial.anchors)
+      if (source === "MyAnimeList") {
+        expect(current.fields).toBeGreaterThan(initial.fields)
+        exportLayout = current
+      } else if (source === "AniDB") expect(current).toEqual(exportLayout)
+      else expect(current).toEqual(initial)
+    }
+  }
+})
