@@ -1002,7 +1002,6 @@ canvas {
   }
   .take:only-child {
     width: 65%;
-    justify-self: center;
   }
   .take > .title {
     font-size: 30px;
@@ -1251,7 +1250,7 @@ canvas {
   flex: none;
 }
 .people {
-  align-items: flex-start;
+  align-items: stretch;
   gap: 5px;
 }
 .people > div {
@@ -1692,6 +1691,18 @@ dialog .cv {
   }
 }
 @media (max-width: 899px), (max-height: 599px) {
+  .runners > div {
+    align-content: start;
+  }
+  .fight .rows {
+    justify-content: center;
+  }
+  .fight .take {
+    max-height: 320px;
+  }
+  .runners .caption {
+    flex-direction: column;
+  }
   .shelf .feedback {
     display: block;
   }
@@ -1901,6 +1912,9 @@ button.more {
   }
   .manga .mini .cv {
     width: 32%;
+  }
+  .loved {
+    font-size: 18px;
   }
 }
 .small {

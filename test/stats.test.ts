@@ -200,3 +200,10 @@ test("a show finished later is still in progress at the end of an earlier year",
   const e = entry(1,{startedAt:{year},completedAt:{year:2027},updatedAt:Date.UTC(2027,1,1)/1000})
   expect(result([e],[activity(1,"1 - 4")])("next")?.shows[0]).toMatchObject({progress:4,totalEpisodes:26})
 })
+
+test("a title finished later without a log is still going, with no invented progress", () => {
+  const e = entry(1,{startedAt:{year},completedAt:{year:2027},updatedAt:Date.UTC(2027,1,1)/1000})
+  expect(result([e])("next")?.shows[0].progress).toBeNull()
+  // Finished without any finish date says nothing about when.
+  expect(result([{...e,completedAt:{}}])("next")).toBeUndefined()
+})

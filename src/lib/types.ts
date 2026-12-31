@@ -11,7 +11,8 @@ export interface Anime {
   format: FormatKey;
   releaseYear: number | null;
   totalEpisodes: number | null;
-  progress: number;
+  /** Null when a later year changed it, so nothing says where this year ended. */
+  progress: number | null;
   episodesInYear: number;
   outcome: Outcome;
   finishedMonth: number | null; // 1-12, only when finished in the year

@@ -234,8 +234,11 @@ function more() {
       return a === b
     }
     for (const c of old) if (!same(c.id)) answers.forget(c.id)
-    if (picking) return
-    if (same(id)) controls(stage.lastElementChild as HTMLElement)
+    // A note that is no longer in the year must not stay in the image.
+    const notes = r.cards.find((c) => c.id === "notes")?.notes ?? []
+    note = note && notes.find((n) => n.anime.id === note!.anime.id && n.text === note!.text)
+    if (picking && same("notes")) return
+    if (same(id) && (id !== "share" || same("notes"))) controls(stage.lastElementChild as HTMLElement)
     else show()
   })
 }

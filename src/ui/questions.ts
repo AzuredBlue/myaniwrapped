@@ -5,12 +5,14 @@ import { shape } from "./theme"
 const verdict = (guess: number, real: number) =>
   guess === real ? "Exactly right." : "You guessed " + guess + ". Everyone said " + real + "."
 
+const key = (a: { title: string; cover: string }) => a.title + a.cover
+
 export class Answers {
   results = new Map<string, string>()
   winner?: string
   stance?: boolean
-  ordered<T extends { cover: string }>(items: T[]) {
-    const first = items.filter((a) => a.cover === this.winner)
+  ordered<T extends { title: string; cover: string }>(items: T[]) {
+    const first = items.filter((a) => key(a) === this.winner)
     return [...first, ...items.filter((a) => !first.includes(a))]
   }
   apply(c: Card): Card {
@@ -22,6 +24,7 @@ export class Answers {
   forget(id: Card["id"]) {
     this.results.delete(id)
     if (id === "shelf") this.winner = undefined
+    if (id === "fight") this.stance = undefined
   }
   ask(body: HTMLElement, c: Card, done: () => void) {
     if (this.results.has(c.id)) return false
@@ -82,7 +85,7 @@ export class Answers {
       const choices = tied.map((a) => {
         const b = cover(a)
         b.onclick = () => {
-          this.winner = a.cover
+          this.winner = key(a)
           finish("")
         }
         return b

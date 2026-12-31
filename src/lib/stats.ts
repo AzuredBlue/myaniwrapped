@@ -201,7 +201,7 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
       cover: m.isAdult ? "" : m.coverImage.extraLarge || "",
       color: m.isAdult ? null : m.coverImage.color,
       format: formats[m.format], releaseYear: m.startDate?.year ?? m.seasonYear ?? null,
-      totalEpisodes: m.episodes ?? null, progress: latest ? progress : last || progress, episodesInYear: count,
+      totalEpisodes: m.episodes ?? null, progress: latest || status === "DROPPED" ? progress : last || (status === "COMPLETED" && !completedAt.year ? progress : null), episodesInYear: count,
       outcome: finished ? "finished" : status === "DROPPED" ? "dropped" : status === "PAUSED" ? "paused" : "watching",
       finishedMonth: month, score: entry.score || null, meanScore: m.meanScore, popularity: m.popularity ?? null,
     }
@@ -302,7 +302,7 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
   }
   if (notes.length) cards.push({ id: "notes", notes })
   if (ranked.length >= 3) cards.push({ id: "shelf", top: ranked.slice(0,3) })
-  const next = visible.filter(a => a.outcome === "watching" && a.progress && !(a.totalEpisodes && a.progress >= a.totalEpisodes)).sort(byEpisodes)
+  const next = visible.filter(a => a.outcome === "watching" && a.progress !== 0 && !(a.totalEpisodes && a.progress && a.progress >= a.totalEpisodes)).sort(byEpisodes)
   if (next.length) cards.push({ id: "next", year, isCurrentYear: year === localYear(now),
     shows: next.slice(0,3), total: outcomes.watching })
   const defend = enough ? above ?? below : null

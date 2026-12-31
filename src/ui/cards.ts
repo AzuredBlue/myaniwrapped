@@ -10,7 +10,7 @@ import { shape, theme, type Shape } from "./theme"
 function progress(a: Anime) {
   const bar = box("bar" + (!a.totalEpisodes ? " open" : ""))
   const fill = el("i")
-  fill.style.width = (a.totalEpisodes ? Math.min(100, (a.progress / a.totalEpisodes) * 100) : 100) + "%"
+  fill.style.width = (a.totalEpisodes ? Math.min(100, (a.progress! / a.totalEpisodes) * 100) : 100) + "%"
   bar.append(fill)
   return bar
 }
@@ -295,11 +295,13 @@ export function renderCard(
         const unit = manga || a.label ? "chapter" : "episode"
         const description = dropped
           ? "stopped at " + unit + " " + a.progress
-          : cap(unit) + " " + a.progress + (a.totalEpisodes ? " of " + a.totalEpisodes : "")
-        add(box("dr", cover(a, true), box("", title(a), p(description), progress(a))))
+          : a.progress === null
+            ? "Still going when " + year + " ended"
+            : cap(unit) + " " + a.progress + (a.totalEpisodes ? " of " + a.totalEpisodes : "")
+        add(box("dr", cover(a, true), box("", title(a), p(description), ...(a.progress === null ? [] : [progress(a)]))))
       }
       if (dropped) {
-        add(p(c.total + " dropped this year. No hard feelings."))
+        add(p(c.total + " dropped in " + year + ". No hard feelings."))
       }
       break
     }
