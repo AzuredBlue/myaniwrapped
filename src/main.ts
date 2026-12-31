@@ -1,3 +1,4 @@
+import { importSelection } from "./ui/imports"
 import { Answers } from "./ui/questions"
 import "@fontsource-variable/google-sans-flex/wdth.css"
 import { flip, grow, places, polygon, shape, spring, still, theme, tones, transition, wave, type Shape } from "./ui/theme"
@@ -191,7 +192,7 @@ const refusals = (from: Site): Record<Refusal, string> => ({
   large: "That file is far too big for a list. Choose the file just as you downloaded it.",
 })
 /** Takes exported files. Lies over its whole field, so files can be dropped on it too. */
-function fileField(from: Site, reading: (done: Promise<unknown>) => void) {
+function fileField(from: Site, reading: (done: Promise<SavedList | Refusal>) => void) {
   const shown = el("span", "value"),
     input = el("input"),
     list = exported[from]
@@ -203,16 +204,7 @@ function fileField(from: Site, reading: (done: Promise<unknown>) => void) {
   input.onchange = () => {
     if (!input.files?.length) return
     shown.textContent = "Reading…"
-    reading(readExports(input.files).then((read) => {
-      if (!input.isConnected) return
-      if (typeof read === "string") return start(refusals(from)[read], 25)
-      // The other half of a list may come in a second go.
-      const old = exported[read.site]
-      const same = old?.name === read.name ? old : undefined
-      exported[read.site] = { ...read, anime: read.anime.length ? read.anime : (same?.anime ?? []), manga: read.manga.length ? read.manga : (same?.manga ?? []) }
-      origin = read.site
-      start()
-    }))
+    reading(readExports(Array.from(input.files)))
   }
   return el("label", "field file", el("span", "name", exporters[from].file), shown, input)
 }
@@ -245,9 +237,21 @@ function start(error = "", hue = 52, others: Recap["years"] = []) {
   const fields = box("fields"),
     help = p("", "small"),
     source = el("fieldset", "source")
-  let ready: Promise<unknown> = Promise.resolve()
   const form = el("form", "", source, fields)
+  const selection = importSelection((read, submitted) => {
+    if (!form.isConnected) return
+    // The other half of a list may come in a second go.
+    const old = exported[read.site]
+    const same = old?.name === read.name ? old : undefined
+    exported[read.site] = { ...read, anime: read.anime.length ? read.anime : (same?.anime ?? []), manga: read.manga.length ? read.manga : (same?.manga ?? []) }
+    origin = read.site
+    if (submitted) void load(submit)
+    else start()
+  }, (reason) => {
+    if (form.isConnected && origin !== "anilist") start(refusals(origin)[reason], 25)
+  })
   const from = () => {
+    selection.cancel()
     form.querySelector("a")?.remove()
     if (origin === "anilist") {
       fields.replaceChildren(username, years)
@@ -255,7 +259,7 @@ function start(error = "", hue = 52, others: Recap["years"] = []) {
       return
     }
     const exporter = exporters[origin]
-    fields.replaceChildren(fileField(origin, (done) => (ready = done)), years)
+    fields.replaceChildren(fileField(origin, selection.read), years)
     help.textContent = exporter.help
     // Done its job once the file is here.
     if (exported[origin]) return
@@ -289,13 +293,10 @@ function start(error = "", hue = 52, others: Recap["years"] = []) {
     input.setAttribute("aria-invalid", "true")
   }
   form.append(submit)
-  form.onsubmit = async (e) => {
+  form.onsubmit = (e) => {
     e.preventDefault()
     if (origin === "anilist") name = input.value.trim()
-    else {
-      await ready
-      if (!submit.isConnected) return
-    }
+    else if (selection.deferSubmit()) return
     void load(submit)
   }
   body.append(
