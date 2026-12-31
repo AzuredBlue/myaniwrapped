@@ -1081,7 +1081,7 @@ button.choice > span {
   scroll-padding-inline: var(--edge);
   scrollbar-width: none;
   margin-inline: calc(-1 * var(--edge));
-  padding: 6px var(--edge) 12px;
+  padding: 4px var(--edge) 8px;
 }
 .said:focus {
   outline: none;

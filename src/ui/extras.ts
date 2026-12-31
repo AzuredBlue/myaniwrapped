@@ -261,12 +261,12 @@ function binge(c: Extract<Mine, { id: "binge" }>, body: HTMLElement) {
 }
 
 function faves(c: Extract<Mine, { id: "faves" }>, body: HTMLElement, year: number) {
-  const masks: Shape[] = ["cookie", "clover", "sunny", "soft", "sunny", "cookie"]
+  const masks: Shape[] = ["cookie", "soft"] // deeper shapes cut faces off
   const people = c.characters.slice(0, 6), loved = c.anime.slice(0, 6)
   const parts: Node[] = [heading("Still a fave"), p("You spent time with them in " + year + ".", "small")]
   if (people.length)
     parts.push(box("cast c" + people.length, ...people.map((x, i) =>
-      pop(box("one", face("character", x.id, x.name, x.image, masks[i]), el("b", "", x.name), plain(x.from)), i))))
+      pop(box("one", face("character", x.id, x.name, x.image, masks[i % 2]), el("b", "", x.name), plain(x.from)), i))))
   if (loved.length)
     parts.push(vars(box("loves l" + loved.length, ...loved.map((a, i) => pop(cover(a), people.length + i))), { n: loved.length }))
   card(body, c.id, people.length ? (loved.length ? "" : "people-only") : "titles-only", ...parts)
