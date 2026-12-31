@@ -158,7 +158,7 @@ function start(error = "", hue = 52, others: Recap["years"] = []) {
     p("Your year in anime and manga.", "lead"),
     push(),
     form,
-    p("Free, no login. Your list needs to be public.", "small"),
+    p("Your list needs to be public.", "small"),
   )
   if (others.length)
     form.append(

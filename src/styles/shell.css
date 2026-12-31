@@ -504,6 +504,11 @@ label.field {
   font-weight: 600;
   outline: none;
 }
+/* An input centers its text, so the year does too. */
+.field .value {
+  display: grid;
+  align-content: center;
+}
 .field:has(input:focus-visible) {
   outline: 3px solid var(--on);
   outline-offset: -3px;
@@ -515,6 +520,11 @@ button.field {
   min-width: 104px;
   padding: 10px 40px 0 18px;
   position: relative;
+  /* A button centers its text by itself, which put this label lower than the one beside it. */
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
 }
 button.field:focus-visible {
   border-radius: 10px 30px 30px 10px;
