@@ -249,6 +249,13 @@ const picture = ({ title, cover, color }: Anime) => ({ title, cover, color })
 /** The three covers on the image: the best scored, then the most watched if there are not enough scores. */
 const fill = (top: Anime[], others: Anime[]) =>
   [...top, ...others].filter((a,i,all) => all.findIndex(b => b.id === a.id && b.kind === a.kind) === i).slice(0,3).map(picture)
+/** One of each list with the most episodes or chapters, or two when there is only one list. Not the covers already on top. */
+function most(lists: Anime[][], top: Summary["top"]) {
+  const long = lists.map(shows => shows.filter(a => a.episodesInYear > 1 && !top.some(t => t.title === a.title && t.cover === a.cover))
+    .sort((a,b) => b.episodesInYear - a.episodesInYear)).filter(shows => shows.length)
+  const picks = long.flatMap(shows => shows.slice(0, 3 - long.length))
+  return picks.length > 0 && { most: picks.map(({ kind, title, cover, episodesInYear }) => ({ kind, title, cover, count: episodesInYear })) }
+}
 const defending = (a: Anime | null) => a && { title: a.title, you: a.score!, everyone: a.meanScore! }
 
 function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activities: Activity[],
@@ -426,9 +433,10 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
   if (next.length) cards.push({ id: "next", year, isCurrentYear: year === currentYear,
     shows: next.slice(0,6), total: outcomes.watching })
   const defend = enough ? above ?? below : null
+  const top = fill(ranked,covers)
   const summary: Summary = {
     kind, name, year, total, episodes, hours, ...(partial && { partial }), genre: genres[0]?.name ?? null, season,
-    top: fill(ranked,covers), defend: defending(defend),
+    top, defend: defending(defend), ...most([visible],top),
   }
   cards.push({ id: "share", summary })
   return { recap, visible, partial, ranked, above, below, notes, next, scores: scored.length, finishOrder }
@@ -509,6 +517,7 @@ function mix(anime: Built, books: Built): Card[] {
   const opening = find(anime,"opening")!, share = find(anime,"share")!
   const wall = both(opening.covers.slice(0,6), covers.map(mark).slice(0,1), 6)
   const larger = first ? books : anime
+  const favourites = fill(top,[...wall,...opening.covers,...covers.map(mark)])
   const cards: (Card | false | undefined)[] = [
     { ...opening, covers: wall, mixed: true }, watched,
     { id:"manga", total:read.total, chapters:read.episodes, partial:books.partial,
@@ -521,7 +530,8 @@ function mix(anime: Built, books: Built): Card[] {
     top.length >= 3 && shelf(top),
     close(top),
     next.length > 0 && { ...(find(anime,"next") ?? find(books,"next")!), shows: next, total: anime.next.length + books.next.length },
-    { id:"share", summary: { ...share.summary, top: fill(top,[...wall,...opening.covers,...covers.map(mark)]), defend: defending(above ?? below),
+    { id:"share", summary: { ...share.summary, top: favourites, defend: defending(above ?? below),
+      most: undefined, ...most(first ? [books.visible,anime.visible] : [anime.visible,books.visible],favourites),
       genre: find(larger,"share")!.summary.genre, season: find(larger,"share")!.summary.season,
       manga: { total:read.total, chapters:read.episodes, partial:books.partial } } },
   ]

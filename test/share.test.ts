@@ -29,3 +29,19 @@ test("a link can hold a top three that is mostly manga", () => {
   expect(decodeSummary(encodeSummary(mixed))).toEqual(mixed)
   expect(() => encodeSummary({...summary, total:1, manga:undefined})).toThrow()
 })
+
+test("the most read and watched titles travel along, and links without them still open", () => {
+  expect(summary.most).toMatchObject([{kind:"anime"},{kind:"manga"}])
+  for (const a of summary.most!) expect(summary.top.map(t => t.title)).not.toContain(a.title)
+  expect(decodeSummary(encodeSummary(summary))).toEqual(summary)
+  const {most,...old} = summary
+  expect(decodeSummary(fragment(old))).toEqual(old)
+  for (const bad of [[...most!,most![0]], [{...most![0],cover:"https://example.com/a.png"}], [{...most![0],count:0}],
+    [{...most![0],kind:"notes"}], [{...most![0],note:"private"}], "x"]) expect(decodeSummary(fragment({...old,most:bad}))).toBeNull()
+})
+
+test("a year with one list shows two of it", () => {
+  const manga = demoRecap("manga").cards.find(c => c.id === "share")!.summary
+  expect(manga.most?.map(a => a.kind)).toEqual(["manga","manga"])
+  expect(manga.most![0].count).toBeGreaterThanOrEqual(manga.most![1].count)
+})

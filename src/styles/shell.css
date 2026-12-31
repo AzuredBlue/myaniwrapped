@@ -1356,8 +1356,7 @@ canvas {
 :is(.share, .shared) .push {
   display: none;
 }
-:is(.share, .shared) .after > .btn:first-child,
-.picker .btn {
+:is(.share, .shared) .after > .btn:first-child {
   min-height: 58px;
   font-size: 19px;
 }
@@ -1365,20 +1364,6 @@ button.quiet {
   background: none;
   text-decoration: underline;
   text-underline-offset: 4px;
-}
-button.pick {
-  display: block;
-  width: 100%;
-  text-align: left;
-  --round: 26px;
-  background: var(--surface);
-}
-button.pick[aria-pressed="true"] {
-  background: var(--pr);
-  color: white;
-}
-.pick .small {
-  margin-top: 6px;
 }
 
 .copy,
@@ -1938,10 +1923,6 @@ button.pick[aria-pressed="true"] {
   }
   .poster {
     min-height: 74dvh;
-  }
-  .picker .body {
-    align-items: stretch;
-    max-width: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

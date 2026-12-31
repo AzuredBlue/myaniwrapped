@@ -1,11 +1,10 @@
-import type { Card, Summary, Note } from "../lib/types"
+import type { Card, Summary } from "../lib/types"
 import { site, el, popup, p, desktop, count, number } from "./dom"
 
-import { handwriting, japanese } from "./fonts"
+import { japanese } from "./fonts"
 import { points, primary, type Shape } from "./theme"
 import type { Answers } from "./questions"
-const display = '"Google Sans Flex Variable","Zen Kaku Gothic New"',
-  hand = '"Klee One"'
+const display = '"Google Sans Flex Variable","Zen Kaku Gothic New"'
 const tone = (h: number, l = 0.9, c = 0.085) => "oklch(" + l + " " + c + " " + h + ")"
 type Picture = { cover: string; title: string }
 function load(src: string) {
@@ -31,7 +30,8 @@ function frame(hue: number, back = tone(hue)) {
   const canvas = el("canvas")
   canvas.width = 1080
   canvas.height = 1350
-  const ctx = canvas.getContext("2d")!
+  // Drawn without the GPU: with it, Chromium leaves see-through lines around large text.
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!
   function rect(x: number, y: number, w: number, h: number, c: string, r = 0) {
     ctx.fillStyle = c
     ctx.beginPath()
@@ -56,7 +56,7 @@ function frame(hue: number, back = tone(hue)) {
     ctx.fill()
   }
   const font = (kind: string, size: number) =>
-    (kind === display ? "900" : kind === hand ? "600" : "700") + " " + size + "px " + kind
+    (kind === display ? "900" : "700") + " " + size + "px " + kind
   const measure = (s: string, size: number, kind = display) => {
     ctx.font = font(kind, size)
     return ctx.measureText(s).width
@@ -112,14 +112,19 @@ function frame(hue: number, back = tone(hue)) {
       x += w + gap
     }
   }
-  function art(a: Picture, img: HTMLImageElement | null, x: number, y: number, w: number, h: number) {
+  function art(a: Picture, img: HTMLImageElement | null, x: number, y: number, w: number, h: number, bg = tone(hue, 0.8, 0.13)) {
     ctx.save()
     ctx.beginPath()
     ctx.roundRect(x, y, w, h, 32)
     ctx.clip()
-    if (img) ctx.drawImage(img, x, y, w, h)
+    if (img) {
+      // Fills the box like object-fit: cover, so a wide picture is cropped and never stretched.
+      const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight),
+        [across, down] = [w / scale, h / scale]
+      ctx.drawImage(img, (img.naturalWidth - across) / 2, (img.naturalHeight - down) / 2, across, down, x, y, w, h)
+    }
     else {
-      rect(x, y, w, h, tone(hue, 0.8, 0.13))
+      rect(x, y, w, h, bg)
       text(a.title, x + w / 2, y + h / 2, 34, { align: "center", width: w - 28, lines: Math.floor(h / 46) })
     }
     ctx.restore()
@@ -127,11 +132,10 @@ function frame(hue: number, back = tone(hue)) {
   return { canvas, ink, rect, text, art, shape, turned, pills, fit }
 }
 
-async function fonts(chars: string, note = "") {
+async function fonts(chars: string) {
   await japanese()
 
   await Promise.allSettled([
-    ...(note ? [handwriting().then(() => document.fonts.load("600 48px " + hand, note))] : []),
     document.fonts.load("900 64px " + display, chars),
     document.fonts.load("700 56px " + display, chars),
   ])
@@ -139,7 +143,7 @@ async function fonts(chars: string, note = "") {
 
 const least = (partial?: boolean) => (partial ? "at least " : "")
 
-export function summaryImage(s: Summary, hue: number, note?: Note) {
+export function summaryImage(s: Summary, hue: number) {
   const { canvas, ink, rect, text, art, shape, turned, pills, fit } = frame(hue, tone(hue, 0.82, 0.125))
   const main = primary(hue),
     quiet = tone(hue, 0.92, 0.075),
@@ -157,78 +161,92 @@ export function summaryImage(s: Summary, hue: number, note?: Note) {
   // Whichever list is larger leads the image.
   const stats = s.manga && s.manga.total > s.total ? [...books, ...own] : [...own, ...books]
   const said = ({ over, n, label }: Stat) => (over ? over + " " : "") + n + " " + label
+  const most = (s.most ?? []).map((a) => ({ ...a, said: count(a.count, a.kind === "manga" ? "chapter" : "episode") + " of" }))
   const facts = [
     s.genre ? "Mostly " + s.genre.toLowerCase() : "",
     s.season ? "Best in " + s.season : "",
   ].filter(Boolean)
   const defend =
-    !note && s.defend
+    s.defend
       ? (s.defend.you > s.defend.everyone ? "Will defend " : "Gave " + s.defend.you + " to ") + s.defend.title
       : ""
   const label = s.name + "’s"
   canvas.setAttribute("role", "img")
   canvas.setAttribute(
     "aria-label",
-    [label + " " + s.year, ...s.top.map((a) => a.title), stats.map(said).join(", "), ...facts, defend, note?.text]
+    [
+      label + " " + s.year,
+      ...s.top.map((a) => a.title),
+      stats.map(said).join(", "),
+      ...most.map((a) => a.said + " " + a.title),
+      ...facts,
+      most.length ? "" : defend,
+    ]
       .filter(Boolean)
       .join(". "),
   )
   const ready = Promise.all([
-    fonts([label, s.year, ...facts, defend, note?.anime.title, site, ...s.top.map((a) => a.title)].join(" "), note?.text),
-    Promise.all(s.top.map((a) => load(a.cover))),
+    fonts([label, s.year, ...facts, defend, site, ...stats.map(said), ...most.map((a) => a.said), ...[...s.top, ...most].map((a) => a.title)].join(" ")),
+    Promise.all([...s.top, ...most].map((a) => load(a.cover))),
   ]).then(([, images]) => {
     // Name and year fill the width, and the covers stand in front of the year.
     const size = fit(String(s.year), 968, 430)
     text(String(s.year), 540, 292, size, { kind: display, color: quiet, align: "center", width: 1080 })
     text(label, 60, 74, fit(label, 952, 80), { kind: display })
-    shape("cookie", 230, 266, 620, main)
-    const w = 292,
-      h = w * 1.5
+    // From the bottom up: what there is gets its row, and the covers take the room that is left.
+    const rows = [
+      facts.map((x) => ({ text: x, bg: quiet, fg: ink })),
+      defend && !most.length ? [{ text: defend, bg: ink, fg: "white" }] : [],
+    ].filter((r) => r.length)
+    let bottom = 1262 - rows.length * 74
+    rows.forEach((row, i) => pills(row, 64, bottom + i * 74, 62))
+    if (most.length) {
+      const w = most.length > 1 ? 468 : 952
+      bottom -= 212
+      most.forEach((a, i) => {
+        const x = 64 + i * 484, y = bottom + 24
+        rect(x, y, w, 168, i ? quiet : surface, 44)
+        turned(x + 78, y + 72, i ? 4 : -4, () => art({ ...a, title: "" }, images[s.top.length + i], x + 20, y - 16, 118, 177, main))
+        text(a.said, x + 162, y + 40, fit(a.said, w - 186, 32))
+        text(a.title, x + 162, y + 104, 34, { width: w - 186, lines: 2, color: main })
+      })
+    }
+    const wide = most.length ? 232 : stats.length > 2 ? 240 : rows.length ? 270 : 330
+    const cy = bottom - wide / 2 - 12
+    const single = s.top.length === 1
+    const h = Math.min(single ? 570 : 444, cy - wide / 2 - 330),
+      w = h / 1.5,
+      from = 340 + (cy - wide / 2 - 330 - h) / 2
+    shape("cookie", 540 - h * 0.7, from + h / 2 - h * 0.7, h * 1.4, main)
     const middle = (s.top.length - 1) / 2
     const spots = [
-      { y: 380, turn: -5 },
-      { y: 354, turn: 2 },
-      { y: 390, turn: 5 },
-    ].slice(s.top.length === 1 ? 1 : 0)
+      { y: 10, turn: -5 },
+      { y: -16, turn: 2 },
+      { y: 20, turn: 5 },
+    ].slice(single ? 1 : 0)
     s.top.forEach((a, i) => {
-      const x = 540 - w / 2 + (i - middle) * (w + 26)
-      turned(x + w / 2, spots[i].y + h / 2, spots[i].turn, () => art(a, images[i], x, spots[i].y, w, h))
+      const x = 540 - w / 2 + (i - middle) * (w + 26), y = from + spots[i].y
+      turned(x + w / 2, y + h / 2, spots[i].turn, () => art(a, images[i], x, y, w, h, surface))
     })
-    if (!s.top.length) text(stats[0].n, 540, 610, 250, { kind: display, color: "white", align: "center" })
-    const tags = [
-      ...(note ? stats.map((x) => ({ text: said(x), bg: main, fg: "white" })) : []),
-      ...(note ? [] : facts.map((x) => ({ text: x, bg: quiet, fg: ink }))),
+    if (!s.top.length) text(stats[0].n, 540, from + h / 2, 250, { kind: display, color: "white", align: "center" })
+    const forms: Shape[] = ["sunny", "clover", "cookie", "soft"]
+    const colors = [
+      [main, "white"],
+      [surface, ink],
+      [ink, "white"],
+      [quiet, ink],
     ]
-    if (note) {
-      pills(tags, 64, 900, 58)
-      rect(64, 976, 952, 266, surface, 56)
-      rect(64, 976, 90, 90, surface, 12)
-      const size = note.text.length > 130 ? 34 : note.text.length > 60 ? 42 : 54
-      text(note.text, 104, 1082, size, { kind: hand, width: 872, lines: size > 50 ? 3 : 4 })
-      text(note.anime.title, 104, 1204, 32, { width: 872 })
-    } else {
-      const forms: Shape[] = ["sunny", "clover", "cookie", "soft"]
-      const colors = [
-        [main, "white"],
-        [surface, ink],
-        [ink, "white"],
-        [quiet, ink],
-      ]
-      const wide = stats.length > 2 ? 240 : 270
-      const step = Math.min(wide + 24, (952 - wide) / Math.max(1, stats.length - 1))
-      const start = 540 - (wide + step * (stats.length - 1)) / 2
-      stats.forEach((x, i) => {
-        const cx = start + i * step + wide / 2,
-          cy = 974 + (i % 2 ? 10 : -8)
-        const [bg, fg] = colors[i]
-        turned(cx, cy, i % 2 ? 45 : 0, () => shape(forms[i], cx - wide / 2, cy - wide / 2, wide, bg))
-        text(x.n, cx, cy - 8, fit(x.n, wide * 0.62, wide * 0.36), { kind: display, color: fg, align: "center" })
-        if (x.over) text(x.over, cx, cy - wide * 0.27, 26, { color: fg, align: "center" })
-        text(x.label, cx, cy + wide * 0.21, 34, { color: fg, align: "center" })
-      })
-      const rows = [facts.length ? tags : [], defend ? [{ text: defend, bg: ink, fg: "white" }] : []].filter((r) => r.length)
-      rows.forEach((row, i) => pills(row, 64, 1262 - (rows.length - i) * 74, 62))
-    }
+    const step = Math.min(wide + 24, (952 - wide) / Math.max(1, stats.length - 1))
+    const start = 540 - (step * (stats.length - 1)) / 2
+    stats.forEach((x, i) => {
+      const cx = start + i * step,
+        y = cy + (i % 2 ? 10 : -8)
+      const [bg, fg] = colors[stats.length < 3 && !i ? 2 : i] // apart from the shape behind the covers
+      turned(cx, y, i % 2 ? 45 : 0, () => shape(forms[i], cx - wide / 2, y - wide / 2, wide, bg))
+      text(x.n, cx, y - 8, fit(x.n, wide * 0.62, wide * 0.36), { kind: display, color: fg, align: "center" })
+      if (x.over) text(x.over, cx, y - wide * 0.27, 28, { color: fg, align: "center" })
+      text(x.label, cx, y + wide * 0.21, 34, { color: fg, align: "center" })
+    })
     text("Make yours at " + site, 540, 1300, 40, { align: "center" })
     return png(canvas)
   })

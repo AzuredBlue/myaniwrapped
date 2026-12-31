@@ -64,6 +64,7 @@ export interface Summary {
   defend: { title: string; you: number; everyone: number } | null;
   partial?: boolean; // say "at least"
   manga?: { total: number; chapters: number; partial: boolean }; // read next to anime
+  most?: { kind: Kind; title: string; cover: string; count: number }[]; // up to 2 with the most episodes or chapters, not in top
 }
 
 export interface Recap { kind: Kind; name: string; year: number; cards: Card[]; years: { year: number; count: number }[];

@@ -164,10 +164,7 @@ export function renderCard(
         covered,
         push(),
         button("Reveal my notes", reveal),
-        p(
-          "They stay out of anything you share unless you add one.",
-          "small",
-        ),
+        p("They stay out of anything you share.", "small"),
       )
       break
     }

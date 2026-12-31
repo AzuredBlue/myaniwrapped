@@ -4,7 +4,7 @@ import { flip, grow, places, polygon, shape, spring, still, theme, tones, transi
 import "./styles/main.css"
 import "./styles/cards.css"
 import "./styles/shell.css"
-import type { Card, Note, Progress, Recap, Summary } from "./lib/types"
+import type { Card, Progress, Recap, Summary } from "./lib/types"
 import { decodeSummary, encodeSummary, loadRecap, RecapFailure } from "./lib/index"
 import { box, button, cover, el, heading, p, popup, push, site, desktop, count, tips } from "./ui/dom"
 import { renderCard } from "./ui/cards"
@@ -24,8 +24,6 @@ let name = "",
   timer: number | undefined
 let recap: Recap | undefined,
   index = 0,
-  note: Note | undefined,
-  picking = false,
   asked = false
 // Cards and questions that already made their entrance, and how far the wave has come.
 const met = new Set<string>()
@@ -42,7 +40,7 @@ function screen(hue: number, id = "", move?: { from: DOMRect; back?: boolean }) 
   sizes.disconnect()
   sizes.observe(body)
   queueMicrotask(() => {
-    if (!body.isConnected || body.querySelector(".k,.takes,.podium,.said,.arena") || id === "picker") return
+    if (!body.isConnected || body.querySelector(".k,.takes,.podium,.said,.arena")) return
     // Keep mobile reading order and put the illustration in the right column on desktop.
     const children = Array.from(body.children)
     const art = children.findIndex((node) => node.matches(".rows,.covered,.poster,.shapes,.spinner"))
@@ -123,8 +121,6 @@ function reset() {
   controller?.abort()
   clearInterval(timer)
   recap = undefined
-  note = undefined
-  picking = false
   live.textContent = ""
 }
 function start(error = "", hue = 52, others: Recap["years"] = []) {
@@ -308,17 +304,13 @@ function more() {
       return a === b
     }
     for (const c of old) if (!same(c.id)) answers.forget(c.id)
-    // A note that is no longer in the year must not stay in the image.
-    const notes = r.cards.find((c) => c.id === "notes")?.notes ?? []
-    note = note && notes.find((n) => n.anime.id === note!.anime.id && n.text === note!.text)
-    if (picking && same("notes")) return
-    if (same(id) && (id !== "share" || same("notes"))) controls(stage.lastElementChild as HTMLElement)
+    if (same(id)) controls(stage.lastElementChild as HTMLElement)
     else show()
     preload()
   })
 }
 function go(i: number) {
-  if (!recap || picking || i < 0 || i >= recap.cards.length || i === index) return
+  if (!recap || i < 0 || i >= recap.cards.length || i === index) return
   const back = i < index
   more()
   const page = stage.lastElementChild!
@@ -363,7 +355,6 @@ function first(page: HTMLElement, key: string) {
   page.classList.add("fresh")
 }
 function show(move?: { from: DOMRect; back?: boolean }) {
-  picking = false
   const c = recap!.cards[index]
   const hue = tones(recap!.cards)[index]
   const { body, page } = screen(hue, "story " + c.id, move)
@@ -399,7 +390,7 @@ let warm: HTMLElement[] = []
 function preload() {
   warm = recap!.cards.slice(index + 1, index + 3).map((c) => {
     const ahead = box()
-    if (c.id === "share") ahead.append(...c.summary.top.map((a) => picture(a.cover)))
+    if (c.id === "share") ahead.append(...[...c.summary.top, ...(c.summary.most ?? [])].map((a) => picture(a.cover)))
     else draw(ahead, c, 0)
     if (c.id === "shelf") ahead.append(...c.duels.flat().map((a) => cover(a)))
     return ahead
@@ -411,49 +402,8 @@ function picture(src: string) {
   if (src) image.src = src
   return image
 }
-function choose(notes: Note[]) {
-  picking = true
-  const { body } = screen(95, "picker")
-  let selected = notes.find((n) => n.text === note?.text) ?? notes[0]
-  body.append(heading("Pick one note to add"))
-  const choices = notes.map((n) => {
-    const b = button(
-      "",
-      () => {
-        selected = n
-        mark()
-      },
-      "pick",
-    )
-    b.append(p(n.text, "hand long"), p(n.anime.title, "small"))
-    return b
-  })
-  function mark() {
-    choices.forEach((b, i) => b.setAttribute("aria-pressed", String(notes[i] === selected)))
-  }
-  mark()
-  body.append(
-    ...choices,
-    push(),
-    p("Anyone who sees the image can read it."),
-    button("Add to image", () => {
-      note = selected
-      show()
-    }),
-    button(
-      "Leave notes out",
-      () => {
-        note = undefined
-        show()
-      },
-      "btn alt",
-    ),
-    button("Back", () => show(), "plain"),
-  )
-  focus(body)
-}
 function share(body: HTMLElement, s: Summary, hue: number, shared = false) {
-  const image = summaryImage(s, hue, note)
+  const image = summaryImage(s, hue)
   body.append(heading(shared ? s.name + "’s " + s.year : "Take it with you"))
   image.canvas.classList.add("pop")
   body.append(box("poster", shape("sunny"), image.canvas), push())
@@ -484,13 +434,9 @@ function share(body: HTMLElement, s: Summary, hue: number, shared = false) {
     },
     "btn alt",
   )
-  const actions = box("actions", copy)
-  const notes = recap!.cards.find((c) => c.id === "notes")?.notes
-  if (notes?.length)
-    actions.append(button(note ? "Change note" : "Add a note", () => choose(notes), "btn alt"))
   body.append(
     button("Save image", () => save(image.ready, String(s.year))),
-    actions,
+    copy,
     button("Another year or username", () => start(), "quiet"),
   )
 }
@@ -559,10 +505,6 @@ window.onkeydown = (e) => {
     e.ctrlKey
   )
     return
-  if (picking) {
-    if (e.key === "Escape") show()
-    return
-  }
   if (
     desktop.matches &&
     (e.key === " " || e.key === "Enter") &&
