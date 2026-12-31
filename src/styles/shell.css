@@ -350,8 +350,17 @@ dialog.noteDialog {
   overflow: auto;
   scrollbar-width: none;
   overscroll-behavior: contain;
-  mask-image: linear-gradient(black calc(100% - 40px), transparent);
-  padding-bottom: 34px;
+}
+@media (max-height: 599px) {
+  .years {
+    mask-image: linear-gradient(black calc(100% - 40px), transparent);
+    padding-bottom: 34px;
+  }
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  .sheet::backdrop {
+    background: oklch(0.2 0.03 var(--h, 0) / 0.2);
+  }
 }
 .years > div {
   display: grid;
@@ -390,7 +399,7 @@ dialog.noteDialog {
     width: 100%;
     margin: auto 0 0;
     border-radius: 32px 32px 0 0;
-    padding-bottom: 0;
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
     transform-origin: 50% 100%;
   }
 }

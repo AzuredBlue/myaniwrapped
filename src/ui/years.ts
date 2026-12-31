@@ -82,15 +82,15 @@ export function yearField(current: number, value: number, change: (year: number)
     )
     dialog.showModal()
     if (desktop.matches) {
-      // Opens over the field, like a menu, and stays inside the window.
+      // Opens beside the field, so the name and the year stay in sight.
       const at = field.getBoundingClientRect(),
         size = { w: dialog.offsetWidth, h: dialog.offsetHeight }
-      const x = Math.max(16, Math.min(innerWidth - size.w - 16, at.right - size.w))
-      const y = Math.max(16, Math.min(innerHeight - size.h - 16, at.top - size.h / 2))
+      const x = Math.max(16, Math.min(innerWidth - size.w - 16, at.right + 14))
+      const y = Math.max(16, Math.min(innerHeight - size.h - 16, at.top + (at.height - size.h) / 2))
       dialog.style.margin = "0"
       dialog.style.left = x + "px"
       dialog.style.top = y + "px"
-      dialog.style.transformOrigin = at.x + at.width / 2 - x + "px " + (at.y + at.height / 2 - y) + "px"
+      dialog.style.transformOrigin = "0 " + (at.y + at.height / 2 - y) + "px"
     }
     options[years.indexOf(value)].focus()
     options[years.indexOf(value)].scrollIntoView({ block: "center" })
