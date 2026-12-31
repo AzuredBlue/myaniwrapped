@@ -79,13 +79,27 @@ export function paint(holder: HTMLElement, a: Pick<Anime, "title" | "cover" | "c
   image.crossOrigin = "anonymous"
   image.decoding = "async"
   image.draggable = false
+  // Some titles only have a wide picture. It stays whole and sharp, on a blurred copy that fills the cover.
+  const wide = () => {
+    if (image.naturalWidth <= image.naturalHeight || holder.matches(".wide")) return
+    const back = image.cloneNode() as HTMLImageElement
+    holder.classList.add("wide")
+    holder.prepend(back)
+    if (thumb) image.src = a.cover
+  }
   const named = () => holder.replaceChildren(el("span", "title", a.title))
   if (!a.cover) named()
   else {
     image.src = thumb ? small(a.cover) : a.cover
     holder.append(image)
-    if (image.complete && image.naturalWidth) holder.classList.add("ready", "instant")
-    else image.decode().then(() => holder.classList.add("ready"), named)
+    if (image.complete && image.naturalWidth) {
+      holder.classList.add("ready", "instant")
+      wide()
+    } else
+      image.decode().then(() => {
+        holder.classList.add("ready")
+        wide()
+      }, named)
   }
   return holder
 }

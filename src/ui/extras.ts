@@ -1,5 +1,6 @@
 import type { Card, Anime, Season, StudioPick, VoicePick } from "../lib/types"
 import { box, el, cover, link, longest, p, heading, title, count, number, desktop } from "./dom"
+import { badge } from "./questions"
 import { shape, polygon, type Shape } from "./theme"
 
 type Mine = Exclude<Card, { id: "notes" | "fight" | "shelf" | "share" }>
@@ -336,11 +337,35 @@ function later(c: Extract<Mine, { id: "later" }>, body: HTMLElement) {
   const heap = box("heap", ...c.shows.map((a, i) => pop(vars(cover(a), { lean: lean[i % 12] + "deg" }), i)))
   const play = sticker("cookie", "play", el("i", "triangle"))
   play.setAttribute("aria-hidden", "true")
-  heap.append(pop(play, n))
   card(body, c.id, "",
     heading("“I’ll watch it later”"),
-    p("You added " + (c.more ? "at least " : "") + number(c.total) + " anime in " + c.year + " and " + (past ? "still haven’t" : "never") + " pressed play.", "lead"),
+    box("unplayed", pop(play, n), p("You added " + (c.more ? "at least " : "") + number(c.total) + " anime in " + c.year + " and " + (past ? "still haven’t" : "never") + " pressed play.", "lead")),
     vars(box("heapbox", heap), { pcols: pc, plines: rows(pc), wcols: wc, wlines: rows(wc) }))
+}
+
+/** One crest of the wave. Turned over it is the dip that follows. */
+function swell() {
+  const ns = "http://www.w3.org/2000/svg"
+  const svg = document.createElementNS(ns, "svg"), line = document.createElementNS(ns, "path")
+  svg.setAttribute("viewBox", "0 0 100 100")
+  svg.setAttribute("preserveAspectRatio", "none")
+  line.setAttribute("d", "M0 50C34 0 66 0 100 50")
+  svg.append(line)
+  return svg
+}
+function close(c: Extract<Mine, { id: "close" }>, body: HTMLElement) {
+  const n = c.shows.length
+  // How many stand in each row. Each cover then takes its share of 60 columns.
+  const spread = (rows: number) => Array.from({ length: rows }, (_, i) => Math.ceil((n - i) / rows)).flatMap((size) => Array.from({ length: size }, (_, i) => [size, i]))
+  const rows = [n <= 3 ? 1 : n <= 7 ? 2 : 3, n <= 5 ? 1 : 2]
+  const [phone, wide] = rows.map(spread)
+  card(body, c.id, "",
+    heading("These almost made it"),
+    p("Numbers " + c.from + " to " + (c.from + n - 1) + ", by your score.", "small"),
+    vars(box("ride", ...c.shows.map((a, i) => {
+      const at = box("rider", swell(), box("up", pop(box("frame", cover(a), badge(a.score!, "soft")), i), title(a)))
+      return vars(at, { pspan: 60 / phone[i][0], wspan: 60 / wide[i][0], pdip: phone[i][1] % 2 ? 1 : -1, wdip: wide[i][1] % 2 ? 1 : -1, i, lean: [-3, 2, -2, 3][i % 4] + "deg" })
+    })), { plines: rows[0], wlines: rows[1], pmost: phone[0][0], wmost: wide[0][0] }))
 }
 
 function upcoming(c: Extract<Mine, { id: "upcoming" }>, body: HTMLElement) {
@@ -393,6 +418,7 @@ export function extras(c: Mine, body: HTMLElement, year: number, reading: boolea
     case "voice": return voice(c, body)
     case "gem": return gem(c, body)
     case "dropped": return dropped(c, body, reading ? "chapter" : "episode")
+    case "close": return close(c, body)
     case "later": return later(c, body)
     case "upcoming": return upcoming(c, body)
     case "next": return next(c, body, year)

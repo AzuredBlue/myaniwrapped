@@ -202,6 +202,15 @@ function measure(entry: Entry, log: Activity[], date: Intl.DateTimeFormat,
   return result(0, false)
 }
 
+/** What came right after the shelf, as long as it scored no worse than usual. */
+function close(ranked: Anime[]): Extract<Card,{id:"close"}> | false {
+  const { top, tied } = shelf(ranked)
+  const from = Math.max(top.length, tied.length)
+  const usual = ranked.reduce((sum,a) => sum + a.score!,0) / ranked.length
+  const shows = ranked.slice(from,from+10).filter(a => a.score! >= usual)
+  return shows.length >= 3 && { id:"close", from:from+1, shows }
+}
+
 function shelf(ranked: Anime[]): Extract<Card,{id:"shelf"}> {
   const winners = ranked.slice(0,12).filter(a => a.score === ranked[0].score)
   const groups = new Map<number, Anime[]>()
@@ -411,9 +420,11 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
   }
   if (notes.length) cards.push({ id: "notes", notes: limitNotes(notes) })
   if (ranked.length >= 3) cards.push(shelf(ranked))
+  const near = close(ranked)
+  if (near) cards.push(near)
   const next = visible.filter(a => a.outcome === "watching" && a.progress !== 0 && !(a.totalEpisodes && a.progress && a.progress >= a.totalEpisodes)).sort(byEpisodes)
   if (next.length) cards.push({ id: "next", year, isCurrentYear: year === currentYear,
-    shows: next.slice(0,3), total: outcomes.watching })
+    shows: next.slice(0,6), total: outcomes.watching })
   const defend = enough ? above ?? below : null
   const summary: Summary = {
     kind, name, year, total, episodes, hours, ...(partial && { partial }), genre: genres[0]?.name ?? null, season,
@@ -424,7 +435,7 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
 }
 
 export const order: Card["id"][] = ["opening","damage","manga","seasons","type","studios","digging","binge","haul",
-  "faves","voice","gem","fight","dropped","notes","shelf","later","next","upcoming","share"]
+  "faves","voice","gem","fight","dropped","notes","shelf","close","later","next","upcoming","share"]
 
 export function planningCards(entries: Entry[], activities: Activity[], year: number, now: number, timeZone: string, more: boolean) {
   const logged = new Set(activities.filter(a => a?.media && hasProgress(a)).map(a => a.media.id))
@@ -489,7 +500,7 @@ function mix(anime: Built, books: Built): Card[] {
   const side = (from: Built, s: Note["side"]) => from.notes.filter(n => n.side === s)
   const notes = (["better","mid","worse","rest"] as const).flatMap(s =>
     both(side(anime,s), side(books,s).map(n => ({ ...n, anime: mark(n.anime) })), 2))
-  const next = both(anime.next, books.next.map(mark), 3)
+  const next = both(anime.next, books.next.map(mark), 6)
   const likes = find(anime,"faves"), reads = find(books,"faves")
   const characters = [...new Map([...(likes?.characters ?? []), ...(reads?.characters.map(c => ({ ...c, from: mark(c.from) })) ?? [])]
     .reverse().map(c => [c.id,c])).values()].reverse().slice(0,6)
@@ -508,6 +519,7 @@ function mix(anime: Built, books: Built): Card[] {
     (!!above || !!below) && { id:"fight", above, below },
     notes.length > 0 && { id:"notes", notes:limitNotes(notes), mixed: books.notes.length > 0 },
     top.length >= 3 && shelf(top),
+    close(top),
     next.length > 0 && { ...(find(anime,"next") ?? find(books,"next")!), shows: next, total: anime.next.length + books.next.length },
     { id:"share", summary: { ...share.summary, top: fill(top,[...wall,...opening.covers,...covers.map(mark)]), defend: defending(above ?? below),
       genre: find(larger,"share")!.summary.genre, season: find(larger,"share")!.summary.season,
@@ -518,7 +530,7 @@ function mix(anime: Built, books: Built): Card[] {
   return story
 }
 
-export function limitCards(cards: Card[], limit = 18) {
+export function limitCards(cards: Card[], limit = 19) {
   for (const id of ["haul","dropped","gem","seasons","faves"]) {
     if (cards.length <= limit) break
     cards = cards.filter(c => c.id !== id)
@@ -547,7 +559,7 @@ export function buildStory(name: string, year: number, raw: Entry[], activities:
   if (!options.demo && !options.complete) {
     // Room for the cards that arrive later, so none has to go while someone is reading.
     const late = ["binge","voice","later","upcoming"].filter(id => !recap.cards.some(c => c.id === id)).length
-    recap.cards = limitCards(recap.cards,18-late)
+    recap.cards = limitCards(recap.cards,19-late)
   }
   return anime
 }

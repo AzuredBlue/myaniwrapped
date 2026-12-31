@@ -5,7 +5,7 @@ import { demoRecap } from "../src/lib/demo"
 test("uncapped demo has the complete story", () => {
   expect(demoRecap().cards.map(c => c.id)).toEqual([
     "opening","damage","manga","seasons","type","studios","digging","binge","haul","faves",
-    "voice","gem","fight","dropped","notes","shelf","later","next","upcoming","share",
+    "voice","gem","fight","dropped","notes","shelf","close","later","next","upcoming","share",
   ])
 })
 
@@ -37,8 +37,8 @@ test("the demo exercises the full card shapes and the share still carries three 
   expect(new Set(cards.find(c=>c.id==="notes")!.notes.map(n=>n.side)).size).toBe(4)
 })
 
-test("even with every background card the shelf stays in an 18-card story", () => {
+test("even with every background card the shelf stays in a 19-card story", () => {
   const cards = limitCards(demoRecap().cards)
-  expect(cards).toHaveLength(18)
-  expect(cards.map(c=>c.id).slice(-5)).toEqual(["shelf","later","next","upcoming","share"])
+  expect(cards).toHaveLength(19)
+  expect(cards.map(c=>c.id).slice(-6)).toEqual(["shelf","close","later","next","upcoming","share"])
 })

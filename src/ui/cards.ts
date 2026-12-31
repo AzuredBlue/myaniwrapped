@@ -125,6 +125,7 @@ export function renderCard(
     case "voice":
     case "gem":
     case "dropped":
+    case "close":
     case "later":
     case "upcoming":
     case "next":

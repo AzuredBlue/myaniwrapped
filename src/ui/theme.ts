@@ -103,6 +103,7 @@ const fallback = {
   dropped: 40,
   notes: 95,
   shelf: 265,
+  close: 160,
   next: 205,
   later: 110,
   upcoming: 175,
@@ -133,6 +134,7 @@ function featured(c: Card) {
       return c.anime
     case "fight":
       return c.above ?? c.below
+    case "close":
     case "dropped":
     case "next":
     case "later":

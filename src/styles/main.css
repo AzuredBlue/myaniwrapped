@@ -168,7 +168,21 @@ textarea {
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: cover;
   border-radius: inherit;
+}
+.cv.wide {
+  overflow: hidden;
+}
+.cv.wide img + img {
+  position: absolute;
+  inset: 0;
+  object-fit: contain;
+  border-radius: 0;
+}
+.cv.wide img:first-child {
+  filter: blur(12px);
+  scale: 1.3;
 }
 .title {
   display: -webkit-box;

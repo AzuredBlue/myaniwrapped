@@ -159,7 +159,7 @@ test("covers prioritize score then episodes, next prioritizes episodes and adult
   entries[4].media.genres = ["Private"]
   const get = result(entries)
   expect(get("opening")?.covers.map(a=>a.id)).toEqual([0,3,2,1])
-  expect(get("next")?.shows.map(a=>a.id)).toEqual([3,2,1])
+  expect(get("next")?.shows.map(a=>a.id)).toEqual([3,2,1,0])
   expect(get("type")?.genres.map(g=>g.name)).not.toContain("Private")
   expect(result([entries[4]])("share")?.summary.genre).toBeNull()
 })
@@ -279,6 +279,17 @@ test("shelf keeps close unequal pairs stable, reserves scarce opponents and caps
   expect(get([100,90,89,79,78,68]).duels.map(([a,b])=>Math.abs(a.score!-b.score!))).toEqual([10,10,10])
   expect(get([90,90,90,90,89,88]).duels).toEqual([])
   expect(get(Array(15).fill(100)).tied).toHaveLength(12)
+})
+
+test("the next best follow the shelf, skip what it showed and stop at the usual score", () => {
+  const get = (scores:number[]) => result(scores.map((score,i)=>entry(i+1,{score})))("close")
+  const list = get([100,99,98,97,96,95,94,93,92,20,10])
+  expect(list).toMatchObject({from:6})
+  expect(list!.shows.map(a=>a.score)).toEqual([95,94,93,92])
+  // Seven share the top score, so the shelf shows all of them.
+  expect(get([...Array(7).fill(90),88,87,86,10])).toMatchObject({from:8,shows:[{score:88},{score:87},{score:86}]})
+  expect(get(Array.from({length:40},(_,i)=>100-i))!.shows).toHaveLength(10)
+  expect(get([100,90,80,70,60,50,40])).toBeUndefined()
 })
 
 test("later ignores a start date alone, filters hidden, logged and completed titles, and needs three", () => {

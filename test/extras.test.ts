@@ -116,7 +116,7 @@ test("share accepts both kinds and rejects missing or invalid kinds and manga ho
   }
 })
 
-test("keeps room for the four later cards by dropping haul, then dropped", () => {
+test("keeps room for the four later cards by dropping haul first", () => {
   const entries = [1,2,3,4,5,6,7].map(entry)
   entries[0].media.popularity = 100
   entries[0].score = 100
@@ -127,8 +127,8 @@ test("keeps room for the four later cards by dropping haul, then dropped", () =>
   entries[1].completedAt = entries[2].completedAt = {}
   const settings = {...options,manga:[book(10)],favourites:{anime:{nodes:[{id:1}]}}}
   const get = () => buildRecap("Demo",year,entries,[],settings).cards.map(c=>c.id)
-  expect(get()).toHaveLength(14)
-  expect(get()).toEqual(["opening","damage","manga","seasons","type","studios","digging","faves","gem","fight","notes","shelf","next","share"])
+  expect(get()).toHaveLength(15)
+  expect(get()).toEqual(["opening","damage","manga","seasons","type","studios","digging","faves","gem","fight","dropped","notes","shelf","next","share"])
   entries[0].notes = null
   settings.manga = []
   expect(get()).toEqual(expect.arrayContaining(["haul","dropped"]))

@@ -1321,13 +1321,20 @@
 .heap .cv:focus-visible {
   outline-color: var(--on);
 }
+/* The button nobody pressed, next to the words and off the covers. */
+.unplayed {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.unplayed .ring {
+  display: none;
+}
 .play {
-  width: min(27cqw, 15cqh);
-  position: absolute;
-  right: -1cqw;
-  bottom: -4cqh;
+  width: min(21cqw, 11cqh);
+  flex: none;
   rotate: -8deg;
-  font-size: min(10cqw, 5.6cqh);
+  font-size: min(8cqw, 4.2cqh);
 }
 .triangle {
   width: 1em;
@@ -1335,6 +1342,88 @@
   margin-left: 0.22em;
   background: currentColor;
   clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+/* close: they ride one wave, like the line that counts the cards */
+.ride {
+  --lines: var(--plines);
+  --most: var(--pmost);
+  --rise: 1.6cqh;
+  /* Twice the rise, two lines of title and the space around them come off the height. */
+  --cw: min(calc(96cqw / var(--most) - 14px), calc((78cqh / var(--lines) - 2 * var(--rise) - 46px) / 1.5));
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: repeat(60, 1fr);
+  align-content: space-evenly;
+}
+.rider {
+  --dip: var(--pdip);
+  grid-column: span var(--pspan);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+  padding-block: var(--rise);
+}
+.rider svg {
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  width: 100%;
+  top: calc(var(--rise) + var(--cw) * 0.55);
+  height: calc(var(--rise) * 4);
+  scale: 1 calc(var(--dip) * -1);
+  overflow: visible;
+}
+.rider path {
+  fill: none;
+  stroke: var(--sc);
+  stroke-width: calc(var(--cw) * 0.24);
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.rider .up {
+  width: calc(100% - 8px);
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: max(8px, calc(var(--cw) * 0.09));
+  translate: 0 calc(var(--rise) * var(--dip));
+}
+.rider .frame {
+  width: var(--cw);
+  rotate: var(--lean);
+}
+.rider .badge {
+  width: max(34px, calc(var(--cw) * 0.42));
+  right: calc(var(--cw) * -0.1);
+  bottom: calc(var(--cw) * -0.1);
+}
+.rider .badge b {
+  font-size: max(14px, calc(var(--cw) * 0.15));
+}
+.rider .title {
+  font-size: 14px;
+  line-height: 1.15;
+  min-height: 2.3em;
+  text-align: center;
+  text-wrap: balance;
+}
+.rider .label {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fresh .rider svg {
+    animation: roll 0.5s cubic-bezier(0.2, 0, 0, 1) calc(var(--i) * 55ms) backwards;
+  }
+}
+@keyframes roll {
+  from {
+    clip-path: inset(-100% 100% -100% -20%);
+  }
+  to {
+    clip-path: inset(-100% -20% -100% -20%);
+  }
 }
 
 /* next */
@@ -1374,6 +1463,30 @@
 }
 .n2 .tile .cv {
   width: min(40cqw, 24cqh);
+}
+.k-next:is(.n4, .n5, .n6) .tile {
+  padding-block: 7px;
+}
+.k-next:is(.n4, .n5, .n6) .cv {
+  width: min(14cqw, 7.4cqh);
+  border-radius: 10px;
+}
+.k-next:is(.n4, .n5, .n6) .title {
+  font-size: 17px;
+  -webkit-line-clamp: 1;
+}
+.k-next:is(.n4, .n5, .n6) .tile p {
+  font-size: 15px;
+}
+.k-next:is(.n4, .n5, .n6) .meter {
+  height: 1.3cqh;
+  margin-top: 0.6cqh;
+}
+.k-next.n6 .tiles {
+  gap: 1cqh;
+}
+.k-next.n6 .cv {
+  width: min(13cqw, 6.2cqh);
 }
 .meter {
   height: min(26px, 3.4cqh);
@@ -1644,7 +1757,7 @@
   }
   .book,
   .book:first-child {
-    --cw: min(calc((100cqw - calc(20 * var(--px)) * (var(--n) - 1)) * var(--w) / var(--sum)), calc(51cqh * var(--w) / 1.5));
+    --cw: min(calc((100cqw - calc(20 * var(--px)) * (var(--n) - 1)) * var(--w) / var(--sum)), calc(47cqh * var(--w) / 1.5));
     display: grid;
     align-content: end;
     gap: calc(10 * var(--px));
@@ -1671,7 +1784,7 @@
   .book:first-child .ch .big {
     display: block;
     margin-bottom: 0.12em;
-    font-size: calc(6.4cqw * var(--w) + 1.1cqw);
+    font-size: min(calc(6.4cqw * var(--w) + 1.1cqw), 14cqh);
     color: var(--pr);
   }
   .book .title,
@@ -1968,7 +2081,7 @@
   .aged,
   .only .aged {
     --cw: min(calc((100cqw - calc(18 * var(--px)) * (var(--n) - 1)) / var(--n)), calc((var(--room) - 9cqh) / 1.7));
-    --room: 45cqh;
+    --room: 43.5cqh;
     grid-column: 1/-1;
     grid-template-columns: repeat(var(--n), var(--cw));
     justify-content: space-evenly;
@@ -2417,8 +2530,12 @@
     grid-area: 2/1;
     font-size: min(8.6cqw, 16cqh);
   }
-  .k-later .lead {
+  .unplayed {
     grid-area: 3/1;
+    gap: calc(24 * var(--px));
+    margin-top: 3cqh;
+  }
+  .k-later .lead {
     font-size: calc(26 * var(--px));
   }
   .heapbox {
@@ -2428,8 +2545,8 @@
     grid-area: 1/2/5/3;
   }
   .play {
-    width: min(15cqw, 25cqh);
-    font-size: min(5.4cqw, 9cqh);
+    width: min(10cqw, 17cqh);
+    font-size: min(3.8cqw, 6.4cqh);
   }
 
   .k-next .in {
@@ -2489,6 +2606,55 @@
   }
   .tile:nth-child(3) {
     margin-bottom: 8cqh;
+  }
+  /* More than three: two rows, with the words beside the cover. */
+  .k-next:is(.n4, .n5, .n6) .tiles {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2.4cqh calc(20 * var(--px));
+  }
+  .k-next.n4 .tiles {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .k-next:is(.n4, .n5, .n6) .tile {
+    flex-direction: row;
+    align-items: center;
+    margin: 0;
+    height: 100%;
+    padding: min(calc(18 * var(--px)), 2.4cqh);
+    border-radius: calc(32 * var(--px)) calc(60 * var(--px)) calc(60 * var(--px)) calc(32 * var(--px));
+  }
+  .k-next:is(.n4, .n5, .n6) .cv {
+    width: min(12.5cqw, 21cqh);
+    border-radius: calc(14 * var(--px));
+  }
+  .k-next.n4 .cv {
+    width: min(16cqw, 21cqh);
+  }
+  .k-next:is(.n4, .n5, .n6) .title {
+    font-size: calc(21 * var(--px));
+    -webkit-line-clamp: 3;
+  }
+  .k-next:is(.n4, .n5, .n6) .tile p {
+    font-size: calc(18 * var(--px));
+  }
+  .k-next:is(.n4, .n5, .n6) .meter {
+    height: calc(20 * var(--px));
+    margin-top: calc(10 * var(--px));
+  }
+
+  .ride {
+    --lines: var(--wlines);
+    --most: var(--wmost);
+    --rise: 1.9cqh;
+    --cw: min(calc(100cqw / var(--most) - 30 * var(--px)), calc((80cqh / var(--lines) - 2 * var(--rise) - 56 * var(--px)) / 1.5), 24cqw);
+  }
+  .rider {
+    --dip: var(--wdip);
+    grid-column: span var(--wspan);
+  }
+  .rider .title {
+    font-size: max(14px, calc(17 * var(--px)));
   }
 
   .k-upcoming .in {
@@ -2604,6 +2770,9 @@
   }
   .k-studios h2 {
     font-size: min(8.6cqw, 6.4cqh);
+  }
+  .k-voice .in {
+    row-gap: 1cqh;
   }
   .st {
     --pad: 10px;

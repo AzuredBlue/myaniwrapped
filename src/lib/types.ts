@@ -50,6 +50,7 @@ export type Card =
   | { id: "dropped"; total: number; shows: Anime[] }
   | { id: "notes"; mixed?: boolean; notes: Note[] }
   | { id: "shelf"; top: Anime[] /* 3 to 5, best first */; tied: Anime[] /* everything sharing the top score, up to 12; empty when there is one winner */; duels: [Anime, Anime][] /* 3 pairs with close but different scores, in random-looking order, or empty */ }
+  | { id: "close"; from: number /* place of the first one */; shows: Anime[] /* the next best after the shelf, 3 to 10 */ }
   | { id: "later"; year: number; total: number /* added this year, already out, never started */; more: boolean /* say "at least" */; shows: Anime[] /* up to 12 */ }
   | { id: "next"; year: number; isCurrentYear: boolean; shows: Anime[]; total: number }
   | { id: "upcoming"; year: number /* the coming year */; total: number; shows: { anime: Anime; month: number | null; day: number | null }[] /* soonest first, no month last, up to 12 */ }

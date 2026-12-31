@@ -1409,6 +1409,12 @@ button.pick[aria-pressed="true"] {
   .fight:has(.feedback) .delta {
     display: none;
   }
+  .shelf .body {
+    gap: 4px;
+  }
+  .shelf .podium {
+    padding-top: 5px;
+  }
   .fight:has(.feedback) .take .title {
     -webkit-line-clamp: 1;
   }
@@ -1670,7 +1676,7 @@ button.pick[aria-pressed="true"] {
   }
   .arena {
     flex: none;
-    grid-template-columns: repeat(2, min(calc(300 * var(--px)), 28dvh));
+    grid-template-columns: repeat(2, min(calc(300 * var(--px)), calc(42dvh - 133px)));
     gap: calc(110 * var(--px));
   }
   .arena .side:last-child {
@@ -1845,7 +1851,8 @@ button.pick[aria-pressed="true"] {
   }
   .podium:not(.crowd) .place,
   .podium:not(.crowd)[data-first] .place[data-rank="1"] {
-    --w: min(19vw, calc(268 * var(--px)), 31dvh);
+    --tall: calc(39dvh - 82px);
+    --w: min(19vw, calc(268 * var(--px)), var(--tall));
     display: flex;
     flex-direction: column;
     align-items: start;
@@ -1856,20 +1863,20 @@ button.pick[aria-pressed="true"] {
     align-self: end;
   }
   .podium:not(.crowd) .place[data-rank="2"] {
-    --w: min(16vw, calc(218 * var(--px)), 26dvh);
+    --w: min(16vw, calc(218 * var(--px)), var(--tall) * 0.84);
   }
   .podium:not(.crowd) .place[data-rank="3"] {
-    --w: min(14.5vw, calc(196 * var(--px)), 23dvh);
+    --w: min(14.5vw, calc(196 * var(--px)), var(--tall) * 0.74);
   }
   .podium:not(.crowd) .place[data-rank="4"] {
-    --w: min(13vw, calc(176 * var(--px)), 20.5dvh);
+    --w: min(13vw, calc(176 * var(--px)), var(--tall) * 0.66);
   }
   .podium:not(.crowd) .place[data-rank="5"] {
-    --w: min(12vw, calc(160 * var(--px)), 18.5dvh);
+    --w: min(12vw, calc(160 * var(--px)), var(--tall) * 0.6);
   }
   .podium:not(.crowd)[data-first="4"] .place[data-rank="1"],
   .podium:not(.crowd)[data-first="5"] .place[data-rank="1"] {
-    --w: min(15.5vw, calc(212 * var(--px)), 27dvh);
+    --w: min(15.5vw, calc(212 * var(--px)), var(--tall) * 0.87);
   }
   .podium:not(.crowd)[data-first] .place .frame {
     width: 100%;
