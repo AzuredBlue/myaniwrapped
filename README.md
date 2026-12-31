@@ -1,0 +1,20 @@
+# MyAniWrapped
+
+Your year in anime and manga, made from your public AniList profile.
+
+**[Make yours](https://azuredblue.github.io/myaniwrapped/)** or [see the demo](https://azuredblue.github.io/myaniwrapped/?demo).
+
+- Free, with no login. Your list needs to be public.
+- There is no server. Your browser asks AniList directly and nothing is stored anywhere else.
+- Notes stay out of images unless you add one, and are never part of a link.
+
+## Run it
+
+```
+npm install
+npm run dev
+```
+
+`npm test` runs the tests. Every push to `main` is published to GitHub Pages.
+
+Data and cover art come from [AniList](https://anilist.co). This project is not affiliated with AniList.
