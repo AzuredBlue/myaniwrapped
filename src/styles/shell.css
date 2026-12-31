@@ -528,7 +528,7 @@ form {
 }
 .source label {
   flex: 1 1 auto;
-  padding-inline: 14px;
+  padding-inline: 12px;
   display: grid;
   place-items: center;
   position: relative;
@@ -1602,7 +1602,7 @@ button.quiet {
     width: min(38cqw, 15dvh);
   }
   .podium[data-first="2"]:not(.crowd) [data-rank="1"] .frame {
-    width: 15.5dvh;
+    width: 14.5dvh;
   }
   .podium[data-first="4"]:not(.crowd) [data-rank="1"] .frame {
     width: 9.6dvh;

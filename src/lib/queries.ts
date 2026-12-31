@@ -87,15 +87,17 @@ export const planningQuery = `query Planning($user: Int!) {
   }
 }`
 
-// The same titles by their MyAnimeList ids.
-export const malQuery = `query Mal($ids: [Int]!, $type: MediaType!, $reading: Boolean!) {
+// The same titles for lists that were exported from another site.
+const titles = (by: "idMal" | "id") => `query Titles($ids: [Int]!, $type: MediaType!, $reading: Boolean!) {
   Page(perPage: 50) {
-    media(idMal_in: $ids, type: $type) {
+    media(${by}_in: $ids, type: $type) {
           idMal
           ${fields}
     }
   }
 }`
+export const titlesByMal = titles("idMal")
+export const titlesById = titles("id")
 
 export const malUpcomingQuery = `query MalUpcoming($ids: [Int]!, $after: FuzzyDateInt!, $before: FuzzyDateInt!) {
   Page(perPage: 50) {
