@@ -237,15 +237,17 @@ test("release information and hidden ids are set on season entries", () => {
   expect(winter[1]).toMatchObject({id:0,released:null,releasing:false})
 })
 
-test("waiting uses exact local dates and the longest gap, even with no old releases", () => {
-  const shows = [0,30,31,500].map((days,i) => {
+test("waiting uses exact local dates and the longest gap of titles that were already out", () => {
+  const shows = [0,30,31,500,60].map((days,i) => {
     const e = entry(i+1,{startedAt:{year,month:4,day:i===3?undefined:5},createdAt:days?day-days*86400:0})
-    e.media.startDate = {year}
+    e.media.startDate = {year,month:i===4?3:1,day:1}
     return e
   })
   expect(result(shows)("digging")).toMatchObject({older:0,shows:[],waited:{anime:{id:3},days:31,since:"2026-03-05"}})
   expect(result(shows.slice(0,2))("digging")?.waited?.days).toBe(30)
-  expect(result([shows[0],shows[3]])("digging")).toBeUndefined()
+  expect(result([shows[0],shows[3],shows[4]])("digging")).toBeUndefined()
+  shows[2].media.startDate = {year}
+  expect(result(shows)("digging")?.waited?.days).toBe(30)
 })
 
 test("binge orders distinct shows and adds their running times", () => {

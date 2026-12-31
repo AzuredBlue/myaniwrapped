@@ -367,10 +367,13 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
     const older = known.filter(a => a.releaseYear! < year)
     let waited: Extract<Card,{id:"digging"}>["waited"] = null
     for (const anime of visible) {
-      const { createdAt, startedAt } = sources.get(anime)!
+      const { createdAt, startedAt, media } = sources.get(anime)!
       const start = exactDate(startedAt)
       if (!createdAt || !start || startedAt.year !== year) continue
       const since = date.format(createdAt * 1000)
+      // Waiting for a release is not leaving it on the list. A date without a month or day counts as its last one.
+      const [month, day] = [media.startDate?.month ?? 12, media.startDate?.day ?? 31].map(n => String(n).padStart(2,"0"))
+      if (!anime.releaseYear || `${anime.releaseYear}-${month}-${day}` > since) continue
       const days = (start.getTime() - Date.parse(since)) / 86400000
       if (days >= 30 && days > (waited?.days ?? 0)) waited = { anime, days, since }
     }
