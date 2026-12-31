@@ -216,13 +216,6 @@ export function transition(old: HTMLElement, page: HTMLElement, from: DOMRect, b
     easing: "cubic-bezier(.35, 0, .15, 1)",
     fill: back ? "forwards" : "none",
   }).onfinish = () => old.remove()
-  const hero = page.querySelector<HTMLElement>(".body .shape"),
-    previous = old.querySelector<HTMLElement>(".body .shape")
-  if (hero && !back && page.matches(".fresh"))
-    hero.animate(
-      [{ clipPath: previous?.style.clipPath || polygon("soft") }, { clipPath: hero.style.clipPath }],
-      { ...spring(900), delay: 150, fill: "backwards" },
-    )
 }
 /** Where the elements marked with data-flip are now, to move them from there on the next screen. */
 export const places = (page: Element) =>
