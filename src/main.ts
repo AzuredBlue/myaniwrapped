@@ -18,8 +18,10 @@ live.setAttribute("aria-live", "polite")
 document.body.append(live)
 const stage = document.querySelector("main")!
 const current = new Date().getFullYear()
+// In January the year that just ended is the one worth a recap.
+const usual = new Date().getMonth() ? current : current - 1
 let name = "",
-  year = current,
+  year = usual,
   controller: AbortController | undefined,
   timer: number | undefined
 let recap: Recap | undefined,
@@ -413,7 +415,7 @@ function share(body: HTMLElement, s: Summary, hue: number, shared = false) {
     body.append(
       button("Make yours", () => {
         name = ""
-        year = current
+        year = usual
         start()
       }),
     )
