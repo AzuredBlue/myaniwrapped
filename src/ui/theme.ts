@@ -44,7 +44,8 @@ export function wave(step: number, total: number, from = step) {
   const ink = box("ink", svg),
     rail = el("i", "rail"),
     cookie = shape("cookie"),
-    tip = box("tip", cookie)
+    tip = box("tip", cookie),
+    end = el("i", "end")
   const at = (n: number) => {
     const done = (n / total) * 100
     return [
@@ -59,12 +60,17 @@ export function wave(step: number, total: number, from = step) {
     if (from !== step && !still.matches) node.animate([at(from)[i], at(step)[i]], spring(900))
   })
   // Tied to the page clock, so the wave carries on from one card to the next.
-  if (!still.matches)
-    svg.animate([{ transform: "translateX(-" + length + "px)" }, { transform: "none" }], {
-      duration: 1400,
-      iterations: Infinity,
-    }).startTime = 0
-  const bar = box("wave", rail, ink, tip)
+  if (!still.matches) {
+    const flow = { duration: 1400, iterations: Infinity }
+    svg.animate([{ transform: "translateX(-" + length + "px)" }, { transform: "none" }], flow).startTime = 0
+    // The round end rides the line where it is cut off. These curves are its exact parabolas.
+    const away = "cubic-bezier(.333,.667,.667,1)", home = "cubic-bezier(.333,0,.667,.333)"
+    end.animate(
+      [0, 4.5, 0, -4.5, 0].map((y, i) => ({ transform: "translateY(" + y + "px)", easing: i % 2 ? home : away })),
+      flow,
+    ).startTime = 0
+  }
+  const bar = box("wave", rail, ink, end, tip)
   bar.setAttribute("aria-hidden", "true")
   return bar
 }
