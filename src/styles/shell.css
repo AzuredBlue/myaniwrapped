@@ -2073,3 +2073,57 @@ button.quiet {
     transition: none !important;
   }
 }
+
+.nsfw {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-radius: 20px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.nsfw input {
+  min-height: 0;
+  appearance: none;
+  flex: none;
+  width: 52px;
+  height: 32px;
+  margin: 0;
+  border: 2px solid var(--on);
+  border-radius: 16px;
+  display: grid;
+  align-items: center;
+  cursor: pointer;
+}
+.nsfw input::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--on);
+  transform: translateX(2px) scale(.67);
+}
+.nsfw input:checked {
+  background: var(--on);
+}
+.nsfw input:checked::before {
+  content: "✓";
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--on);
+  font: bold 16px/1 sans-serif;
+  transform: translateX(22px);
+}
+.nsfw input:focus-visible {
+  outline: 3px solid var(--on);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nsfw input::before {
+    transition: transform .32s cubic-bezier(.2, 1.4, .4, 1);
+  }
+}

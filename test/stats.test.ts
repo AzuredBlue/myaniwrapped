@@ -118,6 +118,9 @@ test("adult titles count and cannot escape through a card or summary", () => {
   const recap = buildRecap("Mika",year,[e,...[2,3,4,5].map(i=>entry(i,{completedAt:{year,month:i}}))],[activity(1,"1 - 10")],{now,timeZone:"UTC",complete:true})
   expect(JSON.stringify(recap)).not.toContain("private-")
   expect(recap.years[0].count).toBe(5)
+  const optedIn = buildRecap("Mika",year,[e],[],{now,timeZone:"UTC",complete:true,includeNSFW:true})
+  expect(JSON.stringify(optedIn)).toContain("private-title")
+  expect(JSON.stringify(optedIn)).toContain("private-url")
 })
 
 test("median, studio threshold, gem, single-sided fight and notes are score-based", () => {

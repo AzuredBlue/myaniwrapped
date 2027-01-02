@@ -40,7 +40,7 @@ export interface Activity {
   status: string
   progress: string | null
 }
-interface Options { now: number; timeZone: string; complete: boolean
+interface Options { includeNSFW?: boolean; now: number; timeZone: string; complete: boolean
   manga?: Entry[]; mangaLog?: Activity[]; incompleteManga?: Set<number>
   favourites?: Favourites; cast?: Cast[]; planning?: Entry[]; demo?: boolean
 }
@@ -259,7 +259,7 @@ function most(lists: Anime[][], top: Summary["top"]) {
 const defending = (a: Anime | null) => a && { title: a.title, you: a.score!, everyone: a.meanScore! }
 
 function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activities: Activity[],
-  { now, timeZone, complete, favourites, cast, incompleteManga }: Options) {
+  { now, timeZone, complete, favourites, cast, incompleteManga, includeNSFW }: Options) {
   const reading = kind === "manga"
   let volumes = 0, partial = false
   const date = new Intl.DateTimeFormat("sv-SE", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" })
@@ -314,11 +314,11 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
     const fallback = !reading && status === "COMPLETED" && !completedAt.year ? progress : null
     const anime: Anime & { measured: boolean } = {
       measured,
-      kind, id: m.isAdult ? 0 : m.id, releasing: m.status === "RELEASING",
+      kind, id: m.isAdult && !includeNSFW ? 0 : m.id, releasing: m.status === "RELEASING",
       released: !reading && m.status === "RELEASING" && m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : null,
-      title: m.isAdult ? "Hidden title" : m.title.english || m.title.romaji || "Untitled",
-      cover: m.isAdult ? "" : m.coverImage.extraLarge || "",
-      color: m.isAdult ? null : m.coverImage.color,
+      title: m.isAdult && !includeNSFW ? "Hidden title" : m.title.english || m.title.romaji || "Untitled",
+      cover: m.isAdult && !includeNSFW ? "" : m.coverImage.extraLarge || "",
+      color: m.isAdult && !includeNSFW ? null : m.coverImage.color,
       format: formats[m.format], releaseYear: m.startDate?.year ?? m.seasonYear ?? null,
       totalEpisodes: m.episodes ?? null, progress: useList ? progress || last : last || fallback, episodesInYear: count,
       outcome: finished ? "finished" : status === "DROPPED" ? "dropped" : status === "PAUSED" ? "paused" : "watching",
@@ -338,7 +338,7 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
   const cards: Card[] = []
   const recap: Recap = { kind, name, year, cards, years: Array.from(years, ([year,count]) => ({ year,count })).sort((a,b) => b.year-a.year) }
   const total = shows.length, hours = Math.round(minutes / 60)
-  const visible = shows.filter(a => !sources.get(a)!.media.isAdult)
+  const visible = shows.filter(a => includeNSFW || !sources.get(a)!.media.isAdult)
   const empty = { ranked: [] as Anime[], above: null as Anime | null, below: null as Anime | null, notes: [] as Note[], next: [] as Anime[],
     scores: 0, finishOrder: (_: Anime) => 0 }
   if (!shows.length) return { recap, visible, partial, ...empty }
@@ -407,7 +407,7 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
   const scored = shows.filter(a => a.score).sort((a,b) => b.score! - a.score! || finishOrder(b) - finishOrder(a))
   const mid = (scored.length-1)/2
   const median = scored.length ? (scored[Math.floor(mid)].score! + scored[Math.ceil(mid)].score!)/2 : 0
-  const ranked = scored.filter(a => !sources.get(a)!.media.isAdult)
+  const ranked = scored.filter(a => includeNSFW || !sources.get(a)!.media.isAdult)
   const gap = (a: Anime) => a.score! - a.meanScore!
   const sorted = ranked.filter(a => a.meanScore != null).sort((a,b) => gap(b) - gap(a))
   const above = sorted.find(a => gap(a) >= 10) ?? null
@@ -450,7 +450,7 @@ function buildKind(name: string, year: number, kind: Kind, raw: Entry[], activit
 export const order: Card["id"][] = ["opening","damage","manga","seasons","type","studios","digging","binge","haul",
   "faves","voice","gem","fight","dropped","notes","shelf","close","later","next","upcoming","share"]
 
-export function planningCards(entries: Entry[], activities: Activity[], year: number, now: number, timeZone: string, more: boolean) {
+export function planningCards(entries: Entry[], activities: Activity[], year: number, now: number, timeZone: string, more: boolean, includeNSFW = false) {
   const logged = new Set(activities.filter(a => a?.media && hasProgress(a)).map(a => a.media.id))
   const date = new Intl.DateTimeFormat("en", { year:"numeric", timeZone })
   const current = Number(date.format(now)) === year
@@ -458,7 +458,7 @@ export function planningCards(entries: Entry[], activities: Activity[], year: nu
   const upcoming: Extract<Card,{id:"upcoming"}>["shows"] = []
   const unique = new Map(entries.filter(e => e.media).map(e => [e.media.id,e]))
   for (const {media:m,status,createdAt,progress,completedAt} of unique.values()) {
-    if (m.isAdult || m.format === "MUSIC" || logged.has(m.id) || progress !== 0 ||
+    if ((m.isAdult && !includeNSFW) || m.format === "MUSIC" || logged.has(m.id) || progress !== 0 ||
       status !== "CURRENT" && status !== "PLANNING" || Object.values(completedAt).some(Boolean)) continue
     // AniList can fill in a start date as soon as an entry moves to Watching.
     const future = m.status === "NOT_YET_RELEASED"
@@ -567,7 +567,7 @@ export function buildStory(name: string, year: number, raw: Entry[], activities:
   recap.years = combined
   if (books.recap.cards.length) recap.cards = mix(anime,books)
   if (options.planning) {
-    for (const card of planningCards([...raw,...options.planning],activities,year,options.now,options.timeZone,false))
+    for (const card of planningCards([...raw,...options.planning],activities,year,options.now,options.timeZone,false,options.includeNSFW))
       recap.cards = place(recap.cards,card)
   }
   // The complete log can correct a story that is being read, so it only adds.

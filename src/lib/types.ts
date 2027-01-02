@@ -83,4 +83,4 @@ export type RecapError = { kind: "not-found" } | { kind: "empty-year"; year: num
  *   rejects with RecapFailure (has .error: RecapError). recap.more(onUpdate) can call back three times.
  * encodeSummary(summary): string and decodeSummary(fragment): Summary | null
  */
-export interface LoadOptions { onProgress?: (p: Progress) => void; signal?: AbortSignal }
+export interface LoadOptions { includeNSFW?: boolean; onProgress?: (p: Progress) => void; signal?: AbortSignal }

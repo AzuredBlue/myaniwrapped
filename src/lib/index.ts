@@ -123,7 +123,7 @@ export async function loadRecap(input: string, year: number, options: LoadOption
   const name = input.trim().toLowerCase()
   const { signal } = options
   const start = yearStart(year)
-  const settings = { now: Date.now(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, complete: false }
+  const settings = { includeNSFW: options.includeNSFW, now: Date.now(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, complete: false }
   try {
     options.onProgress?.({ step: "list" })
     const reading = readList(name,"MANGA",start,options).then(async ({user,shows}) => ({
@@ -175,7 +175,7 @@ export async function loadRecap(input: string, year: number, options: LoadOption
       const unsure = shows.some(e => e.status === "CURRENT" && !e.progress)
       const later = Promise.all([planning,unsure ? binge.catch(() => {}) : settled]).then(([{MediaListCollection:list}]) => {
         const entries = list.lists.flatMap(l => l.entries)
-        const extras = planningCards([...shows,...entries],activity,year,settings.now,settings.timeZone,list.hasNextChunk)
+        const extras = planningCards([...shows,...entries],activity,year,settings.now,settings.timeZone,list.hasNextChunk,settings.includeNSFW)
         if (extras.length) update(extras.reduce(place,cards))
       })
       await Promise.allSettled([cast,binge,later])
@@ -263,7 +263,7 @@ export async function loadExport(list: SavedList, year: number, options: LoadOpt
   const { signal } = options
   // AniDB has a full log. The others only have dates.
   const complete = list.site === "anidb"
-  const settings = { now: Date.now(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, complete }
+  const settings = { includeNSFW: options.includeNSFW, now: Date.now(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, complete }
   try {
     options.onProgress?.({ step: "list" })
     signal?.throwIfAborted()
@@ -303,7 +303,7 @@ export async function loadExport(list: SavedList, year: number, options: LoadOpt
           { ids: planned, after:(year+1)*10000, before:(year+2)*10000 }, { signal, background:true }).then(({Page}) => {
           const coming = Page.media.map((media): Entry => ({ media, status:"PLANNING", progress:0, score:null, notes:null,
             updatedAt:0, startedAt:{}, completedAt:{} }))
-          const extras = planningCards(coming,[],year,settings.now,settings.timeZone,false)
+          const extras = planningCards(coming,[],year,settings.now,settings.timeZone,false,settings.includeNSFW)
           if (extras.length) update(extras.reduce(place,cards))
         })
       await Promise.allSettled([cast,later])

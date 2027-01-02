@@ -39,6 +39,7 @@ addEventListener("resize", turned)
 turned()
 
 // Where the list comes from: AniList itself, or a file exported from another site.
+let includeNSFW = false
 let origin: "anilist" | Site = "anilist"
 const exported: Partial<Record<Site, SavedList>> = {}
 const exporters: Record<Site, { name: string; file: string; page: string; help: string }> = {
@@ -299,7 +300,13 @@ function start(error = "", hue = 52, others: Recap["years"] = []) {
     input.setAttribute("aria-describedby", "error")
     input.setAttribute("aria-invalid", "true")
   }
-  form.append(submit)
+  const adult = el("input")
+  adult.type = "checkbox"
+  adult.setAttribute("role", "switch")
+  adult.autocomplete = "off"
+  adult.checked = includeNSFW
+  adult.onchange = () => { includeNSFW = adult.checked }
+  form.append(el("label", "nsfw", "Include NSFW Titles", adult), submit)
   form.onsubmit = (e) => {
     e.preventDefault()
     if (origin === "anilist") name = input.value.trim()
@@ -387,6 +394,7 @@ async function load(from?: HTMLElement) {
   loading({ step: "list" }, from)
   try {
     const options: LoadOptions = {
+      includeNSFW,
       signal,
       onProgress: (progress) => {
         if (!signal.aborted && !recap) loading(progress)
